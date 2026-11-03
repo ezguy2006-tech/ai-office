@@ -10,10 +10,9 @@ import io
 import json
 import re
 import subprocess
+import os
 import sys
 from pathlib import Path
-
-sys.stdout.reconfigure(encoding="utf-8")
 
 PROJECT = Path(r"C:\Users\ezguy\Downloads\클로드\insta-cardnews")
 LOG = PROJECT / "auto_post_log.txt"
@@ -22,12 +21,28 @@ RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중"
           "267014": "강제 종료됨", "3221225786": "창 닫힘/중단"}
 
 
+def scrub(text):
+    """로그 줄에 토큰(access_token=… 또는 IG_TOKEN_* 값)이 있으면 가린다"""
+    text = re.sub(r"(access_token=)[^&\s'\"]+", r"\1***", str(text))
+    for k, v in os.environ.items():
+        if k.startswith("IG_TOKEN_") and v and len(v) >= 8:
+            text = text.replace(v, "***")
+    return text
+
+
 def tasks():
     try:
-        raw = subprocess.run(["schtasks", "/query", "/fo", "csv", "/v"], capture_output=True,
-                             timeout=60).stdout.decode("cp949", errors="replace")
+        res = subprocess.run(["schtasks", "/query", "/fo", "csv", "/v"], capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        print("예약 작업을 읽지 못했습니다: schtasks 가 60초 안에 끝나지 않았습니다\n")
+        return
     except Exception as e:
         print(f"예약 작업을 읽지 못했습니다: {e}\n")
+        return
+    raw = res.stdout.decode("cp949", errors="replace")
+    if res.returncode != 0 or not raw.strip():
+        err = res.stderr.decode("cp949", errors="replace").strip()[:200]
+        print(f"예약 작업을 읽지 못했습니다: schtasks 종료 코드 {res.returncode}{' — ' + err if err else ''}\n")
         return
     rows = list(csv.reader(io.StringIO(raw)))
     idx = {k: i for i, k in enumerate(rows[0])} if rows else {}
@@ -48,6 +63,8 @@ def tasks():
         code = col(r, "마지막 결과", "Last Result")
         print(f"  {name} | {col(r, '예약된 작업 상태', 'Scheduled Task State')} | 마지막 {col(r, '마지막 실행 시간', 'Last Run Time')} "
               f"→ {RESULT.get(code, code)} | 다음 {col(r, '다음 실행 시간', 'Next Run Time')}")
+    if not seen:
+        print("  InstaAuto 로 시작하는 예약 작업이 없습니다 (지워졌거나 이름이 바뀜)")
     print()
 
 
@@ -70,7 +87,7 @@ def runs(limit):
             if "게시 완료" in line:
                 blocks[-1]["ok"] = line.split("게시 완료", 1)[1].strip()
             elif re.match(r"^\w*(Error|Exception)\b", line) or line.startswith("RuntimeError"):
-                blocks[-1]["err"] = line[:220]
+                blocks[-1]["err"] = scrub(line)[:220]
     print("■ 계정별 최근 실행 (로그에 시각이 없어 순서로만 표시, 아래가 최신)")
     for k, label in ACCOUNTS.items():
         mine = [b for b in blocks if b["acc"] == k][-limit:]
@@ -92,9 +109,15 @@ def topics():
             print(f"  {k}: 읽기 실패 {e}")
 
 
-p = argparse.ArgumentParser()
-p.add_argument("--runs", type=int, default=4)
-a = p.parse_args()
-tasks()
-runs(a.runs)
-topics()
+def main(argv=None):
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser()
+    p.add_argument("--runs", type=int, default=4)
+    a = p.parse_args(argv)
+    tasks()
+    runs(a.runs)
+    topics()
+
+
+if __name__ == "__main__":
+    main()
