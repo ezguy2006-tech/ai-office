@@ -6,9 +6,10 @@ const { spawn, execFile } = require('child_process');
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
-const WORKSPACES = path.join(ROOT, 'workspaces');
-const DATA = path.join(ROOT, 'data');
-const CONFIG_PATH = path.join(ROOT, 'config.json');
+// 테스트에서는 환경변수로 설정·데이터·직원 폴더 위치를 임시 폴더로 바꿀 수 있다 (평소엔 기본값 그대로)
+const WORKSPACES = process.env.AI_OFFICE_WORKSPACES || path.join(ROOT, 'workspaces');
+const DATA = process.env.AI_OFFICE_DATA || path.join(ROOT, 'data');
+const CONFIG_PATH = process.env.AI_OFFICE_CONFIG || path.join(ROOT, 'config.json');
 const STATE_PATH = path.join(DATA, 'state.json');
 
 fs.mkdirSync(path.join(DATA, 'history'), { recursive: true });
@@ -82,11 +83,18 @@ config.agents.forEach(ensureWorkspace);
 // ---------- 대화 기록 ----------
 
 const historyPath = (id) => path.join(DATA, 'history', `${id}.json`);
-const getHistory = (id) => readJson(historyPath(id), []);
+// 기록 파일이 배열이 아니면(손상·수동 편집) 빈 기록으로 본다 — 아니면 push 에서 서버 작업이 죽는다
+const getHistory = (id) => {
+  const h = readJson(historyPath(id), []);
+  return Array.isArray(h) ? h : [];
+};
+const HISTORY_MAX = 300;
+// 기록은 최근 HISTORY_MAX 건만 남긴다
+const trimHistory = (list, max = HISTORY_MAX) => list.slice(-max);
 function pushHistory(id, entry) {
   const h = getHistory(id);
   h.push({ time: Date.now(), ...entry });
-  fs.writeFileSync(historyPath(id), JSON.stringify(h.slice(-300), null, 2), 'utf8');
+  fs.writeFileSync(historyPath(id), JSON.stringify(trimHistory(h), null, 2), 'utf8');
 }
 
 // ---------- 실시간 이벤트 (SSE) ----------
@@ -447,24 +455,33 @@ JSON 하나만 출력: {"decision": "승인" 또는 "반려", "comment": "결재
   return r;
 }
 
+// content: 영상 채널(정민·소라·하루·유키) — 영상 재료가 되는 기획·대본은 모두 결재
+// video:   카드뉴스와 영상을 함께 하는 직원(세나) — 영상(릴스) 작업만 결재, 카드뉴스는 결재 없이 (2026-10-25 사용자 규칙)
+const APPROVAL_TRIGGERS = {
+  content: /결재|보고|대본|원고|기획|배치|릴스|쇼츠|영상|에피소드|소재/,
+  video: /결재|릴스|영상|쇼츠|reel/i,
+  report: /결재|보고서/,
+};
+// 이 메시지 작업을 끝낸 뒤 팀장 결재를 받아야 하는가
+function needsApproval(agent, message, force = false) {
+  if (!agent.approval) return false;
+  const trigger = APPROVAL_TRIGGERS[agent.approval] || /결재/;
+  return !!(force || trigger.test(message));
+}
+// 결재가 없었던 일(null)이거나 '승인'일 때만 자동화 폴더로 전달한다
+const shouldPublish = (decision) => decision === null || decision === '승인';
+
 // 직원에게 일을 시키고, 결재 대상 직원의 보고서 작업이면 끝난 뒤 팀장 결재까지
 async function runWithApproval(agent, message, force = false) {
   const since = Date.now();
   const answer = await runClaude(agent, message);
-  // content: 영상 채널(정민·소라·하루·유키) — 영상 재료가 되는 기획·대본은 모두 결재
-  // video:   카드뉴스와 영상을 함께 하는 직원(세나) — 영상(릴스) 작업만 결재, 카드뉴스는 결재 없이 (2026-10-25 사용자 규칙)
-  const trigger = {
-    content: /결재|보고|대본|원고|기획|배치|릴스|쇼츠|영상|에피소드|소재/,
-    video: /결재|릴스|영상|쇼츠|reel/i,
-    report: /결재|보고서/,
-  }[agent.approval] || /결재/;
   let decision = null;
-  if (agent.approval && (force || trigger.test(message))) {
+  if (needsApproval(agent, message, force)) {
     const r = await requestApproval(agent, answer, since);
     decision = r && r.decision;
   }
   // 결재가 있었던 일은 '승인'일 때만, 점검처럼 결재가 없는 일은 바로 자동화 폴더에 업데이트를 전달한다
-  if (decision === null || decision === '승인') publishUpdate(agent, since);
+  if (shouldPublish(decision)) publishUpdate(agent, since);
   return answer;
 }
 
@@ -501,28 +518,43 @@ function publishUpdate(agent, since) {
 // s.days: 요일 배열(0=일 … 6=토), 없으면 매일. s.approve: true 면 끝난 뒤 팀장 결재.
 // PC 가 그 시각에 꺼져 있었어도 CATCH_UP_MIN 분 안에 켜지면 한 번 따라잡아 실행한다.
 const CATCH_UP_MIN = 180;
-function checkSchedules() {
-  const now = new Date();
+const pad2 = (n) => String(n).padStart(2, '0');
+const localDateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+// 지금(now) 실행해야 할 예약 목록을 계산한다 (부수효과 없음).
+// runs: { 예약id: 'YYYY-MM-DD' } — 오늘 이미 돌렸는지. hasAgent: 직원 id 가 실재하는지 확인하는 함수.
+function findDueSchedules(schedules, now, runs, hasAgent) {
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  state.scheduleRuns = state.scheduleRuns || {};
-  for (const s of config.schedules || []) {
-    if (s.enabled === false || state.scheduleRuns[s.id] === today) continue;
+  const today = localDateKey(now);
+  const due = [];
+  for (const s of schedules || []) {
+    if (s.enabled === false || runs[s.id] === today) continue;
     if (Array.isArray(s.days) && !s.days.includes(now.getDay())) continue;
+    // time 이 "HH:MM" 이 아니면 NaN 비교가 전부 false 가 되어 아무 때나 실행되므로 건너뛴다
+    if (!/^\d{1,2}:\d{1,2}$/.test(String(s.time))) continue;
     const [h, m] = String(s.time).split(':').map(Number);
     const at = h * 60 + m;
     if (nowMin < at || nowMin >= at + CATCH_UP_MIN) continue;
+    if (!hasAgent(s.agent)) continue;
+    due.push({ schedule: s, today, catchUp: nowMin !== at });
+  }
+  return due;
+}
+
+function checkSchedules(now = new Date()) {
+  state.scheduleRuns = state.scheduleRuns || {};
+  for (const { schedule: s, today, catchUp } of findDueSchedules(config.schedules, now, state.scheduleRuns, (id) => !!agentById(id))) {
     const agent = agentById(s.agent);
-    if (!agent) continue;
     state.scheduleRuns[s.id] = today;
     saveState();
-    const label = nowMin === at ? `[${s.time} 자동]` : `[${s.time} 예약 · 늦게 따라잡아 실행]`;
+    const label = !catchUp ? `[${s.time} 자동]` : `[${s.time} 예약 · 늦게 따라잡아 실행]`;
     pushHistory(agent.id, { role: 'user', text: `${label} ${s.message}` });
     broadcast({ type: 'user', agentId: agent.id, text: `${label} ${s.message}` });
     runWithApproval(agent, s.message, !!s.approve).catch((e) => notify(`${agent.name} 예약 작업 실패`, e.message));
   }
 }
-setInterval(checkSchedules, 20 * 1000);
+const isMain = require.main === module;
+if (isMain) setInterval(checkSchedules, 20 * 1000);
 
 // ---------- HTTP ----------
 
@@ -683,16 +715,25 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// 이미 켜져 있으면(로그인 자동 실행 등) 조용히 끝낸다
-server.on('error', (e) => {
-  if (e.code === 'EADDRINUSE') {
-    console.log(`AI 오피스가 이미 실행 중입니다 → http://localhost:${config.port}`);
-    process.exit(0);
-  }
-  throw e;
-});
+if (isMain) {
+  // 이미 켜져 있으면(로그인 자동 실행 등) 조용히 끝낸다
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.log(`AI 오피스가 이미 실행 중입니다 → http://localhost:${config.port}`);
+      process.exit(0);
+    }
+    throw e;
+  });
 
-// 내 PC에서만 접속 가능 (127.0.0.1)
-server.listen(config.port, '127.0.0.1', () => {
-  console.log(`AI 오피스 실행 중 → http://localhost:${config.port}`);
-});
+  // 내 PC에서만 접속 가능 (127.0.0.1)
+  server.listen(config.port, '127.0.0.1', () => {
+    console.log(`AI 오피스 실행 중 → http://localhost:${config.port}`);
+  });
+} else {
+  // require() 로 불러온 경우(테스트): 서버·타이머를 켜지 않고 로직만 내보낸다
+  module.exports = {
+    CATCH_UP_MIN, HISTORY_MAX, trimHistory, pushHistory, getHistory, localDateKey, findDueSchedules, checkSchedules,
+    needsApproval, shouldPublish, runClaude, runWithApproval, requestApproval, publishUpdate, extractJson,
+    config, state, agentById, queues, running,
+  };
+}
