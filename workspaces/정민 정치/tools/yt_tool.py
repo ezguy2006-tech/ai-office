@@ -11,18 +11,13 @@
       내 채널에 이미 비슷한 제목이 있는지 검사
 """
 import argparse
-import json
-import re
-import statistics
 import sys
-import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import yt_dlp
-
-sys.stdout.reconfigure(encoding="utf-8")
+# 공통 부분: 저장소의 shared/yt_common.py (ai-office/workspaces/<직원>/tools/ 에서 세 단계 위)
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))
+import yt_common as yc  # noqa: E402
 
 MY_CHANNEL = "https://www.youtube.com/@yeouido_translator"
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -32,124 +27,32 @@ MINE = DATA / "내채널_업로드목록.txt"
 PROJECT = Path(r"C:\Users\ezguy\Downloads\안티정치")
 LOCAL_DIRS = [PROJECT / "01. 올리기전", PROJECT / "01. 올리기전" / "완료"]
 CACHE = DATA / "_채널평균_캐시.json"
+RADAR_URL = yc.RADAR_URL
 
-BASE = {"quiet": True, "no_warnings": True, "skip_download": True,
-        "extractor_args": {"youtube": {"lang": ["ko"]}}}
-
-
-def flat(url, end=None):
-    opts = {**BASE, "extract_flat": True}
-    if end:
-        opts["playlistend"] = end
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        return ydl.extract_info(url, download=False) or {}
-
-
-def detail(url):
-    try:
-        with yt_dlp.YoutubeDL(BASE) as ydl:
-            return ydl.extract_info(url, download=False)
-    except Exception:
-        return None
+YT = yc.YT(*yc.ko_options("ko"))
+norm = yc.norm_ko
 
 
 def cmd_mine(_):
-    titles = []
-    for tab in ("shorts", "videos"):
-        info = flat(f"{MY_CHANNEL}/{tab}")
-        titles += [e.get("title", "") for e in info.get("entries") or []]
-    MINE.write_text("\n".join(titles), encoding="utf-8")
-    print(f"내 채널 업로드 {len(titles)}편 → {MINE}")
-
-
-def channel_median(channel_url, cache):
-    if channel_url in cache:
-        return cache[channel_url]
-    views = []
-    for tab in ("shorts", "videos"):
-        try:
-            info = flat(f"{channel_url}/{tab}", end=30)
-        except Exception:
-            continue
-        views += [e["view_count"] for e in info.get("entries") or [] if e.get("view_count")]
-    med = statistics.median(views) if views else None
-    cache[channel_url] = med
-    return med
+    yc.save_my_titles(YT, MY_CHANNEL, MINE)
 
 
 def cmd_search(a):
-    # sp=EgIIAw%3D%3D : 업로드 날짜 '이번 주' 필터
-    q = urllib.parse.quote(a.query)
-    info = flat(f"https://www.youtube.com/results?search_query={q}&sp=EgIIAw%253D%253D", end=a.limit * 2)
-    urls = [e["url"] for e in (info.get("entries") or []) if e.get("url")][: a.limit * 2]
-
-    with ThreadPoolExecutor(8) as ex:
-        vids = [v for v in ex.map(detail, urls) if v]
-
-    since = (datetime.now() - timedelta(days=a.days)).strftime("%Y%m%d")
-    vids = [v for v in vids if (v.get("upload_date") or "0") >= since][: a.limit]
-
-    cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
-    chans = {v.get("channel_url") for v in vids if v.get("channel_url")}
-    with ThreadPoolExecutor(6) as ex:
-        meds = dict(zip(chans, ex.map(lambda c: channel_median(c, cache), chans)))
-    CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
-
-    rows = []
-    for v in vids:
-        med = meds.get(v.get("channel_url"))
-        views = v.get("view_count") or 0
-        x = views / med if med else None
-        rows.append((x or 0, v, med))
-    rows.sort(key=lambda r: r[0], reverse=True)
-
-    print(f"검색어: {a.query} · 최근 {a.days}일 · {len(rows)}개 (채널 평균 대비 배수 순)\n")
-    for x, v, med in rows:
-        xs = (">100x" if x > 100 else f"{x:.1f}x") if x else "?x"
-        d = v.get("upload_date") or ""
-        print(f"[{xs}] {v.get('title')}")
-        medtxt = f"{int(med):,}" if med else "?"
-        dur = v.get("duration") or 0
-        kind = " · 원본 생중계/풀영상" if dur > 1800 else ""
-        print(f"    채널: {v.get('channel')} · 조회 {v.get('view_count') or 0:,} (채널 중앙값 {medtxt}) "
-              f"· {d[:4]}-{d[4:6]}-{d[6:]} · {dur}초{kind}")
-        print(f"    {v.get('webpage_url')}\n")
-
-
-def norm(s):
-    return re.sub(r"[^0-9a-zA-Z가-힣]", "", s or "")
+    vids = yc.search_videos(YT, a.query, fetch=a.limit * 2, limit=a.limit, days=a.days, this_week=True)
+    meds = yc.channel_medians(YT, vids, CACHE)
+    yc.print_search_by_ratio(a.query, a.days, vids, meds, long_note=True)
 
 
 def cmd_check(a):
     if not MINE.exists():
         cmd_mine(a)
-    words = [norm(w) for w in a.query.split() if len(norm(w)) >= 2]
-    hits = []
     corpus = MINE.read_text(encoding="utf-8").splitlines()
-    for d in LOCAL_DIRS:
-        if d.exists():
-            corpus += [f"(로컬) {f.stem}" for f in d.iterdir() if f.suffix.lower() in (".mp4", ".txt")]
-    for t in corpus:
-        nt = norm(t)
-        score = sum(w in nt for w in words)
-        if score:
-            hits.append((score, t))
-    hits.sort(reverse=True)
-    if not hits:
-        print("겹침 없음 → 신규")
-    for s, t in hits[:8]:
-        print(f"[{s}/{len(words)}] {t}")
-
-
-RADAR_URL = "http://127.0.0.1:8792/youtube"
+    corpus += yc.local_files(LOCAL_DIRS, "로컬", (".mp4", ".txt"))
+    yc.print_overlap_ko(a.query, corpus)
 
 
 def load_radar():
-    import urllib.request
-    html = urllib.request.urlopen(RADAR_URL, timeout=30).read().decode("utf-8")
-    i = html.find("const D=") + len("const D=")
-    data, _ = json.JSONDecoder().raw_decode(html[i:])
-    return data
+    return yc.load_radar(RADAR_URL)
 
 
 def cmd_radar(a):
@@ -182,21 +85,27 @@ def cmd_radar(a):
         print(f"    https://www.youtube.com/watch?v={v['id']}\n")
 
 
-p = argparse.ArgumentParser()
-sub = p.add_subparsers(dest="cmd", required=True)
-sub.add_parser("mine")
-s = sub.add_parser("search")
-s.add_argument("query")
-s.add_argument("--days", type=int, default=2)
-s.add_argument("--limit", type=int, default=15)
-c = sub.add_parser("check")
-c.add_argument("query")
-r = sub.add_parser("radar")
-r.add_argument("--days", type=int, default=2)
-r.add_argument("--genre", default="뉴스·정치·사건", help='장르 이름 또는 "all"')
-r.add_argument("--kind", default="all", help="쇼츠 / 롱폼 / all")
-r.add_argument("--keyword", default="", help="제목에 모두 들어가야 할 단어 (예: 국감)")
-r.add_argument("--sort", default="ratio", choices=["ratio", "views"])
-r.add_argument("--top", type=int, default=30)
-a = p.parse_args()
-{"mine": cmd_mine, "search": cmd_search, "check": cmd_check, "radar": cmd_radar}[a.cmd](a)
+def main(argv=None):
+    yc.setup_stdout()
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("mine")
+    s = sub.add_parser("search")
+    s.add_argument("query")
+    s.add_argument("--days", type=int, default=2)
+    s.add_argument("--limit", type=int, default=15)
+    c = sub.add_parser("check")
+    c.add_argument("query")
+    r = sub.add_parser("radar")
+    r.add_argument("--days", type=int, default=2)
+    r.add_argument("--genre", default="뉴스·정치·사건", help='장르 이름 또는 "all"')
+    r.add_argument("--kind", default="all", help="쇼츠 / 롱폼 / all")
+    r.add_argument("--keyword", default="", help="제목에 모두 들어가야 할 단어 (예: 국감)")
+    r.add_argument("--sort", default="ratio", choices=["ratio", "views"])
+    r.add_argument("--top", type=int, default=30)
+    a = p.parse_args(argv)
+    {"mine": cmd_mine, "search": cmd_search, "check": cmd_check, "radar": cmd_radar}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
