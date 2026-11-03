@@ -31,6 +31,27 @@ test('needsApproval: 결재 종류별 트리거와 force', async (t) => {
     assert.equal(needsApproval(a, '보고서 써줘'), true);
     assert.equal(needsApproval(a, '대본 써줘'), false);
   });
+  await t.test('[인아] insta: 기획·새 주제·깃허브 후보·캐러셀은 결재, 게시 점검·원인 분석은 결재 없음', () => {
+    const a = { approval: 'insta' };
+    assert.equal(needsApproval(a, 'c계정(다이어트) 새 주제 5개 만들어 줘'), true);
+    assert.equal(needsApproval(a, '깃허브 후보 #3 확인하고 기획서 써 줘'), true);
+    assert.equal(needsApproval(a, 'GitHub 저장소 소개 캐러셀 원고'), true);
+    assert.equal(needsApproval(a, '오늘 인스타 3계정 게시 점검해 줘'), false);
+    assert.equal(needsApproval(a, '실패한 계정 원인 찾고 고칠 방법 제안해 줘'), false);
+  });
+  await t.test('[인아] 예시 설정의 인아(insta)에 approval 이 들어 있다', () => {
+    assert.equal(mod.agentById('insta').approval, 'insta');
+  });
+  await t.test('[세나] "결재 없이" 같은 말은 결재 낱말로 세지 않는다', () => {
+    const a = { approval: 'video' };
+    assert.equal(needsApproval(a, '이번 주 카드뉴스 원고 만들어 줘 (결재 없이)'), false);
+    assert.equal(needsApproval(a, '카드뉴스는 결재 없이 바로 써 줘'), false);
+    assert.equal(needsApproval(a, '카드뉴스 3개, 결재는 필요 없어'), false);
+    assert.equal(needsApproval(a, '카드뉴스 써 줘. 결재 안 받아도 돼'), false);
+    assert.equal(needsApproval(a, '릴스 대본 써서 결재 올려 줘'), true);
+    assert.equal(needsApproval(a, '카드뉴스는 결재 없이, 릴스는 기획까지만'), true); // 릴스(영상) 기획은 결재 대상
+    assert.equal(needsApproval(a, '카드뉴스는 결재 없이', true), true); // force(직접 결재 지시)는 그대로
+  });
   await t.test('shouldPublish: 결재 없음(null)·승인만 전달', () => {
     assert.equal(mod.shouldPublish(null), true);
     assert.equal(mod.shouldPublish('승인'), true);

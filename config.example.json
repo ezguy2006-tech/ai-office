@@ -184,6 +184,7 @@
         "실패한 계정 원인 찾고 고칠 방법 제안해 줘",
         "c계정(다이어트) 새 주제 5개 만들어 줘"
       ],
+      "approval": "insta",
       "model": "claude-sonnet-5-5",
       "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\a_b_c"
     },
@@ -252,95 +253,8 @@
       "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\sgiiin_o"
     }
   ],
-  "schedules": [
-    {
-      "id": "politics-daily",
-      "time": "08:00",
-      "agent": "politics",
-      "approve": true,
-      "message": "1~2일 전 정치 소재로 아직 안 올린 소재 5개 + 원본 찾아줘. 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "sangtta-check",
-      "time": "08:40",
-      "agent": "sangtta",
-      "message": "오늘 상따도감 자동화 점검해 줘. 점검/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "fortune-check",
-      "time": "08:50",
-      "agent": "fortune",
-      "message": "오늘 오늘도복마니 자동 발행 점검해 줘. 점검/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "insta-check",
-      "time": "09:00",
-      "agent": "insta",
-      "message": "오늘 인스타 3계정 게시 점검해 줘. 점검/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "daily-report",
-      "time": "09:30",
-      "agent": "analyst",
-      "approve": true,
-      "message": "오늘 통합 일일 보고서 작성해서 결재 올려줘 (유튜브 6채널 + 인스타 4계정)",
-      "enabled": false
-    },
-    {
-      "id": "hotissue-daily",
-      "time": "15:10",
-      "agent": "hotissue",
-      "approve": true,
-      "message": "쇼츠레이더에서 오늘의 소재 3개 골라줘 (레이더 갱신 시각이 오늘 오후 2시 이후인지 먼저 확인). 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "japan-weekly",
-      "time": "10:30",
-      "agent": "japan",
-      "days": [
-        1
-      ],
-      "approve": true,
-      "message": "다음 쇼츠 배치(10편)를 기획해 줘 (원본 소스·자막 확인·일본어 대본·제목 포함). 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "fortune-weekly",
-      "time": "11:00",
-      "agent": "fortune",
-      "days": [
-        1
-      ],
-      "message": "소문만복과 이번 주 비교 분석해 줘 (compare.py collect → report → thumbs). 분석/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "sgiiin-weekly",
-      "time": "11:30",
-      "agent": "sgiiin",
-      "days": [
-        1
-      ],
-      "message": "승진 계정 이번 주 게시 계획과 원고를 만들어 줘 (카드뉴스는 결재 없이, 릴스는 기획까지만). 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    },
-    {
-      "id": "rougo-weekly",
-      "time": "10:30",
-      "agent": "rougo",
-      "days": [
-        2
-      ],
-      "approve": true,
-      "message": "다음 에피소드를 1차 출처 팩트 확인과 함께 기획해 줘. 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
-      "enabled": false
-    }
-  ],
+  "scheduler": false,
+  "schedules": [],
   "providers": {
     "zro": {
       "baseUrl": "https://zro.moonmath.ai",

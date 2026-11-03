@@ -457,16 +457,20 @@ JSON 하나만 출력: {"decision": "승인" 또는 "반려", "comment": "결재
 
 // content: 영상 채널(정민·소라·하루·유키) — 영상 재료가 되는 기획·대본은 모두 결재
 // video:   카드뉴스와 영상을 함께 하는 직원(세나) — 영상(릴스) 작업만 결재, 카드뉴스는 결재 없이 (2026-10-25 사용자 규칙)
+// insta:   인스타 캐러셀 운영(인아) — 게시물이 될 기획·새 주제·깃허브 후보는 결재, 게시 점검·원인 분석은 결재 없이
 const APPROVAL_TRIGGERS = {
   content: /결재|보고|대본|원고|기획|배치|릴스|쇼츠|영상|에피소드|소재/,
   video: /결재|릴스|영상|쇼츠|reel/i,
   report: /결재|보고서/,
+  insta: /결재|기획|주제|깃허브|github|후보|캐러셀|카드뉴스|게시물/i,
 };
+// "결재 없이", "결재는 필요 없어" 처럼 결재를 하지 말라는 말은 결재 낱말로 세지 않는다
+const NO_APPROVAL = /결재\s*(?:는|은|를)?\s*(?:없이|없음|없어|안\s*(?:받|올리|해)|필요\s*없|하지\s*마|빼)/g;
 // 이 메시지 작업을 끝낸 뒤 팀장 결재를 받아야 하는가
 function needsApproval(agent, message, force = false) {
   if (!agent.approval) return false;
   const trigger = APPROVAL_TRIGGERS[agent.approval] || /결재/;
-  return !!(force || trigger.test(message));
+  return !!(force || trigger.test(String(message).replace(NO_APPROVAL, ' ')));
 }
 // 결재가 없었던 일(null)이거나 '승인'일 때만 자동화 폴더로 전달한다
 const shouldPublish = (decision) => decision === null || decision === '승인';
@@ -514,6 +518,8 @@ function publishUpdate(agent, since) {
 }
 
 // ---------- 매일 예약 실행 (config.schedules, 서버가 켜져 있을 때만) ----------
+// 2026-11-03 사용자 결정: 예약 실행은 쓰지 않는다 — 일은 사용자가 직접 지시한다.
+// config.json 에 "scheduler": true 를 직접 넣었을 때만 schedules 를 실행한다 (기본 꺼짐).
 
 // s.days: 요일 배열(0=일 … 6=토), 없으면 매일. s.approve: true 면 끝난 뒤 팀장 결재.
 // PC 가 그 시각에 꺼져 있었어도 CATCH_UP_MIN 분 안에 켜지면 한 번 따라잡아 실행한다.
@@ -541,7 +547,10 @@ function findDueSchedules(schedules, now, runs, hasAgent) {
   return due;
 }
 
+const schedulerOn = () => config.scheduler === true;
+
 function checkSchedules(now = new Date()) {
+  if (!schedulerOn()) return;
   state.scheduleRuns = state.scheduleRuns || {};
   for (const { schedule: s, today, catchUp } of findDueSchedules(config.schedules, now, state.scheduleRuns, (id) => !!agentById(id))) {
     const agent = agentById(s.agent);
@@ -732,7 +741,7 @@ if (isMain) {
 } else {
   // require() 로 불러온 경우(테스트): 서버·타이머를 켜지 않고 로직만 내보낸다
   module.exports = {
-    CATCH_UP_MIN, HISTORY_MAX, trimHistory, pushHistory, getHistory, localDateKey, findDueSchedules, checkSchedules,
+    CATCH_UP_MIN, HISTORY_MAX, APPROVAL_TRIGGERS, schedulerOn, trimHistory, pushHistory, getHistory, localDateKey, findDueSchedules, checkSchedules,
     needsApproval, shouldPublish, runClaude, runWithApproval, requestApproval, publishUpdate, extractJson,
     config, state, agentById, queues, running,
   };
