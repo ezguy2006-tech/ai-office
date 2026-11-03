@@ -1,0 +1,17 @@
+# 비밀값·개인 상태 (절대 올리지 않음)
+config.json
+config.json.bak*
+.env
+.env.*
+data/
+workspaces/*/data/
+workspaces/*/목소리샘플/
+workspaces/*/reels/
+*.log
+node_modules/
+__pycache__/
+*.pyc
+*.mp4
+*.mp3
+*.wav
+*.bak*

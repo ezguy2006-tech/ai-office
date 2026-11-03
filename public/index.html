@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 오피스</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🏢 AI 오피스</div>
+    <div class="top-actions">
+      <button id="btn-view" class="ghost">🖼️ 그림 사무실</button>
+      <button id="btn-layout" class="ghost">배치 편집</button>
+      <button id="btn-save-layout" class="primary hidden">저장</button>
+      <button id="btn-settings" class="ghost" title="알림 설정">🔔 알림</button>
+    </div>
+  </header>
+
+  <main class="office-wrap">
+    <div id="office3d" class="office3d hidden">
+      <iframe id="office3d-frame" title="3D 사무실"></iframe>
+      <div id="office3d-off" class="office3d-off hidden">
+        <p>🐸 3D 사무실이 꺼져 있습니다.</p>
+        <button id="btn-office3d-start" class="primary">3D 사무실 켜기</button>
+      </div>
+    </div>
+    <div id="dock" class="dock hidden"></div>
+    <div id="stage" class="stage">
+      <img id="office-img" src="images/office.png" alt="" draggable="false">
+      <div id="placeholder" class="placeholder hidden">
+        <p>임시 사무실입니다. 제미나이로 만든 그림을 <code>public/images/office.png</code> 에 넣어 주세요.</p>
+      </div>
+      <div id="hotspots"></div>
+    </div>
+    <p class="hint">캐릭터를 누르면 대화창이 열립니다. 팀장에게 시키면 팀원들에게 나눠 주고 검수까지 합니다.</p>
+  </main>
+
+  <aside id="chat" class="chat hidden" aria-label="대화창">
+    <div class="chat-head">
+      <div id="chat-avatar" class="avatar"></div>
+      <div class="chat-who">
+        <div id="chat-name" class="chat-name"></div>
+        <div id="chat-title" class="chat-title"></div>
+      </div>
+      <button id="chat-close" class="icon" aria-label="닫기">✕</button>
+    </div>
+    <nav class="tabs">
+      <button data-tab="talk" class="active">대화</button>
+      <button data-tab="guide">작업 가이드</button>
+      <button data-tab="files">결과물</button>
+    </nav>
+
+    <section id="tab-talk" class="tab">
+      <div id="messages" class="messages"></div>
+      <div id="working" class="working hidden">
+        <span class="dot"></span><span id="working-label">작업 중…</span>
+        <button id="btn-stop" class="ghost small">중지</button>
+      </div>
+      <div id="presets" class="presets"></div>
+      <form id="composer" class="composer">
+        <textarea id="input" rows="2" placeholder="할 일을 말해 주세요 (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+        <button class="primary" type="submit">보내기</button>
+      </form>
+      <button id="btn-reset" class="link">대화 새로 시작</button>
+    </section>
+
+    <section id="tab-guide" class="tab hidden">
+      <p class="muted">이 직원이 일할 때 항상 따르는 지침입니다 (폴더의 CLAUDE.md). 채널 정보와 출력 형식을 채워 주세요.</p>
+      <textarea id="guide-text" class="guide-text"></textarea>
+      <button id="btn-save-guide" class="primary">가이드 저장</button>
+    </section>
+
+    <section id="tab-files" class="tab hidden">
+      <div id="file-list" class="file-list"></div>
+      <pre id="file-view" class="file-view hidden"></pre>
+    </section>
+  </aside>
+
+  <div id="settings" class="modal hidden">
+    <div class="modal-box">
+      <h3>📱 모바일 알림</h3>
+      <ol class="muted">
+        <li>휴대폰에 <b>ntfy</b> 앱을 설치합니다 (Play 스토어 / App Store).</li>
+        <li>앱에서 <b>+</b> 를 눌러 아래 주제 이름을 구독합니다.</li>
+        <li>여기에 같은 이름을 넣고 [저장 후 테스트]를 누릅니다.</li>
+      </ol>
+      <p class="muted small">주제 이름을 아는 사람은 누구나 알림을 볼 수 있으니, 추측하기 어려운 이름을 쓰세요. 비워 두면 알림을 보내지 않습니다.</p>
+      <input id="ntfy-topic" placeholder="예: ai-office-xxxx">
+      <div class="modal-actions">
+        <button id="btn-notify-save" class="primary">저장 후 테스트</button>
+        <button id="btn-settings-close" class="ghost">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

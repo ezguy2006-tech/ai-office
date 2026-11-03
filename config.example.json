@@ -1,0 +1,351 @@
+{
+  "port": 4321,
+  "claudePath": "",
+  "defaultTools": "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Skill,Bash(python:*)",
+  "notify": {
+    "ntfyServer": "https://ntfy.sh",
+    "ntfyTopic": ""
+  },
+  "leaderId": "leader",
+  "office3d": {
+    "url": "http://127.0.0.1:4777/",
+    "dir": "../claude-3d-frog-office"
+  },
+  "agents": [
+    {
+      "id": "leader",
+      "name": "한결",
+      "title": "팀장 (총괄 PD)",
+      "role": "요청을 팀원에게 나눠 주고, 결과물을 검수해 최종 보고합니다.",
+      "folder": "한결 팀장",
+      "color": "#3b5bdb",
+      "hotspot": {
+        "x": 20.6,
+        "y": 16.0,
+        "w": 8.3,
+        "h": 17.1
+      },
+      "presets": [
+        "이번 주 모든 채널에 올릴 주제를 하나씩 정하고 대본까지 받아와 줘",
+        "오늘 핫이슈로 정치·핫이슈 채널 영상 하나씩 준비시켜 줘",
+        "팀원들이 오늘 만든 결과물을 정리해서 보고해 줘"
+      ],
+      "model": "claude-sonnet-5-5",
+      "tools": "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Skill,Bash(python:*),Skill,Glob,Grep",
+      "addDirs": [
+        "C:\\Users\\ezguy\\Downloads\\오늘뭐터짐 안티"
+      ]
+    },
+    {
+      "id": "jisik",
+      "name": "지우",
+      "title": "지식인 담당",
+      "role": "aside를 활용해 지식인 질문을 고르고 답변을 작성합니다.",
+      "folder": "지우 지식인",
+      "color": "#f59f00",
+      "hotspot": {
+        "x": 57.5,
+        "y": 34.2,
+        "w": 7.5,
+        "h": 21.4
+      },
+      "presets": [
+        "오늘 답변하기 좋은 지식인 질문 유형 10개 추천해 줘",
+        "이 질문에 답변 써 줘: "
+      ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "id": "politics",
+      "name": "정민",
+      "title": "정치 리서치",
+      "role": "여의도 번역기 채널에 아직 안 올린 1~2일 전 정치 소재 5개와 원본을 찾고 제목을 뽑습니다.",
+      "folder": "정민 정치",
+      "color": "#c92a2a",
+      "hotspot": {
+        "x": 34.2,
+        "y": 31.0,
+        "w": 7.9,
+        "h": 20.3
+      },
+      "presets": [
+        "1~2일 전 핫이슈로 아직 안 올린 소재 5개 + 원본 찾아줘",
+        "이 소재가 이미 올린 것과 겹치는지 검사해 줘: ",
+        "1번 소재 제목 후보 5개 더 뽑아줘"
+      ],
+      "approval": "content",
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\안티정치\\비서_업데이트"
+    },
+    {
+      "id": "japan",
+      "name": "하루",
+      "title": "일본 기술",
+      "role": "일본어 쇼츠 채널 技の都(@wazanokuni)의 장인·기술 쇼츠 10편 배치를 기획하고 일본어 대본·제목을 씁니다.",
+      "folder": "하루 일본기술",
+      "color": "#7048e8",
+      "hotspot": {
+        "x": 41.2,
+        "y": 10.7,
+        "w": 6.1,
+        "h": 16.0
+      },
+      "presets": [
+        "다음 배치 10편 기획해 줘 (원본 소스·대본·제목 포함)",
+        "내 채널 성과 갱신하고 지난 배치 분석해 줘",
+        "이 소재로 쇼츠 1편 대본 써 줘: "
+      ],
+      "approval": "content",
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\안티일본기술\\비서_업데이트"
+    },
+    {
+      "id": "hotissue",
+      "name": "소라",
+      "title": "핫이슈",
+      "role": "쇼츠레이더 자료에서 '오늘 뭐 터짐' 채널에 올릴 소재를 하루 3개 고르고 제목·구성을 잡습니다.",
+      "folder": "소라 핫이슈",
+      "color": "#e8590c",
+      "hotspot": {
+        "x": 54.8,
+        "y": 8.5,
+        "w": 6.6,
+        "h": 20.3
+      },
+      "presets": [
+        "쇼츠레이더에서 오늘의 소재 3개 골라줘",
+        "1번 소재 A형 내레이션 대본 써 줘",
+        "이 소스 써도 되는지 검사해 줘: "
+      ],
+      "approval": "content",
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\오늘뭐터짐 안티\\비서_업데이트"
+    },
+    {
+      "id": "sangtta",
+      "name": "도담",
+      "title": "상따도감 운영",
+      "role": "상따도감 주식 채널 자동화가 매일 잘 돌았는지 점검하고, 실패하면 원인과 고칠 방법을 찾습니다.",
+      "folder": "도담 상따도감",
+      "color": "#2b8a3e",
+      "hotspot": {
+        "x": 68.4,
+        "y": 40.6,
+        "w": 7.9,
+        "h": 21.4
+      },
+      "presets": [
+        "오늘 상따도감 자동화 점검해 줘",
+        "오늘 주간정리가 실패한 원인 찾고 고칠 방법 제안해 줘",
+        "어제 만든 쇼츠 plan.json 사실 검증해 줘"
+      ],
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\업무자동화\\비서_업데이트"
+    },
+    {
+      "id": "analyst",
+      "name": "데이",
+      "title": "유튜브·인스타 통합 분석",
+      "role": "유튜브 6채널과 인스타 4계정을 매일 집계해 통합 일일 보고서(수익화 방향·우선순위)를 쓰고 팀장에게 결재를 올립니다.",
+      "folder": "데이 유튜브분석",
+      "color": "#1098ad",
+      "hotspot": {
+        "x": 58.3,
+        "y": 65.8,
+        "w": 6.6,
+        "h": 25.0
+      },
+      "presets": [
+        "오늘 통합 일일 보고서 작성해서 결재 올려줘",
+        "인스타 3계정 도달이 0인 원인 분석해 줘",
+        "유튜브·인스타 어디에 힘을 줄지 우선순위 정리해 줘"
+      ],
+      "approval": "report",
+      "addDirs": [
+        "workspaces"
+      ],
+      "model": "claude-sonnet-5-5"
+    },
+    {
+      "id": "insta",
+      "name": "인아",
+      "title": "인스타 3계정 운영",
+      "role": "인스타 캐러셀 자동화로 운영하는 3개 계정(@seonggihu2·@gimsarang581·@kissvery968)의 게시를 점검하고 주제 은행을 관리합니다.",
+      "folder": "인아 인스타그램",
+      "color": "#d6336c",
+      "hotspot": {
+        "x": 35.5,
+        "y": 69.7,
+        "w": 6.6,
+        "h": 24.8
+      },
+      "presets": [
+        "오늘 인스타 3계정 게시 점검해 줘",
+        "실패한 계정 원인 찾고 고칠 방법 제안해 줘",
+        "c계정(다이어트) 새 주제 5개 만들어 줘"
+      ],
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\a_b_c"
+    },
+    {
+      "id": "fortune",
+      "name": "복희",
+      "title": "오늘도복마니 관리",
+      "role": "운세 쇼츠 채널 오늘도복마니(안티그래비티 자동화)를 관리하고, 레퍼런스 소문만복과 비교 분석해 개선안을 기획합니다.",
+      "folder": "복희 운세",
+      "color": "#ae3ec9",
+      "hotspot": {
+        "x": 44.7,
+        "y": 64.1,
+        "w": 7.9,
+        "h": 22.4
+      },
+      "presets": [
+        "오늘 오늘도복마니 자동 발행 점검해 줘",
+        "소문만복과 이번 주 비교 분석해 줘",
+        "비교분석 바탕으로 쇼츠 개선 기획안(새 카드 디자인) 써 줘"
+      ],
+      "approval": "video",
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\안티운세\\비서_업데이트"
+    },
+    {
+      "id": "rougo",
+      "name": "유키",
+      "title": "노후 머니 기획",
+      "role": "일본어 롱폼 채널 老後のお金クリニック(@RougoMoneyClinic)의 다음 에피소드를 1차 출처 팩트 확인과 함께 기획하고 업로드 패키지 초안을 씁니다.",
+      "folder": "유키 노후머니",
+      "color": "#0c8599",
+      "hotspot": {
+        "x": 10.1,
+        "y": 43.8,
+        "w": 8.8,
+        "h": 21.4
+      },
+      "presets": [
+        "다음 에피소드(EP21) 기획해 줘",
+        "지난 에피소드 성과 분석하고 다음 주제 우선순위 제안해 줘"
+      ],
+      "approval": "content",
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\일본롱폼\\비서_업데이트"
+    },
+    {
+      "id": "sgiiin",
+      "name": "세나",
+      "title": "인스타 @sgiiin_o · 릴스",
+      "role": "인스타 @sgiiin_o(승진 페르소나)의 캐러셀·릴스 원고를 만들고, 릴스·자동 게시 자동화 계획을 세웁니다.",
+      "folder": "세나 승진인스타",
+      "color": "#f06595",
+      "hotspot": {
+        "x": 46.5,
+        "y": 33.1,
+        "w": 7.0,
+        "h": 21.4
+      },
+      "presets": [
+        "이번 주 승진 계정 원고 3개 만들어 줘 (캐러셀+릴스 자막)",
+        "승진 계정 릴스·자동 게시 자동화 계획 세워 줘"
+      ],
+      "approval": "video",
+      "model": "claude-sonnet-5-5",
+      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\sgiiin_o"
+    }
+  ],
+  "schedules": [
+    {
+      "id": "politics-daily",
+      "time": "08:00",
+      "agent": "politics",
+      "approve": true,
+      "message": "1~2일 전 정치 소재로 아직 안 올린 소재 5개 + 원본 찾아줘. 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "sangtta-check",
+      "time": "08:40",
+      "agent": "sangtta",
+      "message": "오늘 상따도감 자동화 점검해 줘. 점검/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "fortune-check",
+      "time": "08:50",
+      "agent": "fortune",
+      "message": "오늘 오늘도복마니 자동 발행 점검해 줘. 점검/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "insta-check",
+      "time": "09:00",
+      "agent": "insta",
+      "message": "오늘 인스타 3계정 게시 점검해 줘. 점검/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "daily-report",
+      "time": "09:30",
+      "agent": "analyst",
+      "approve": true,
+      "message": "오늘 통합 일일 보고서 작성해서 결재 올려줘 (유튜브 6채널 + 인스타 4계정)",
+      "enabled": false
+    },
+    {
+      "id": "hotissue-daily",
+      "time": "15:10",
+      "agent": "hotissue",
+      "approve": true,
+      "message": "쇼츠레이더에서 오늘의 소재 3개 골라줘 (레이더 갱신 시각이 오늘 오후 2시 이후인지 먼저 확인). 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "japan-weekly",
+      "time": "10:30",
+      "agent": "japan",
+      "days": [
+        1
+      ],
+      "approve": true,
+      "message": "다음 쇼츠 배치(10편)를 기획해 줘 (원본 소스·자막 확인·일본어 대본·제목 포함). 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "fortune-weekly",
+      "time": "11:00",
+      "agent": "fortune",
+      "days": [
+        1
+      ],
+      "message": "소문만복과 이번 주 비교 분석해 줘 (compare.py collect → report → thumbs). 분석/ 에 저장하고, 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "sgiiin-weekly",
+      "time": "11:30",
+      "agent": "sgiiin",
+      "days": [
+        1
+      ],
+      "message": "승진 계정 이번 주 게시 계획과 원고를 만들어 줘 (카드뉴스는 결재 없이, 릴스는 기획까지만). 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    },
+    {
+      "id": "rougo-weekly",
+      "time": "10:30",
+      "agent": "rougo",
+      "days": [
+        2
+      ],
+      "approve": true,
+      "message": "다음 에피소드를 1차 출처 팩트 확인과 함께 기획해 줘. 끝에 업데이트/latest.md 를 가이드의 '자동화 폴더 업데이트' 형식으로 갱신해 줘.",
+      "enabled": false
+    }
+  ],
+  "providers": {
+    "zro": {
+      "baseUrl": "https://zro.moonmath.ai",
+      "apiKey": "<여기에_키_입력>",
+      "disabled": false
+    }
+  }
+}

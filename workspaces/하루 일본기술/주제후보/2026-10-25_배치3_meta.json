@@ -1,0 +1,35 @@
+{
+  "item16_yosegizaiku": {
+    "title": "箱根の秘密箱を輪切りにしたら、木だけで鍵ができていた ― 寄木細工の仕掛け",
+    "url": "https://www.youtube.com/watch?v=sc1O_jdQCOE",
+    "views": "538",
+    "category": "木工・寄木細工",
+    "hook_pattern": "Pattern A (부정 선언 / Reversal)",
+    "hook_0s": "これ、鍵も鍵穴もありません。",
+    "voice": "ja-JP-DaichiNeural",
+    "bgm": "",
+    "tags": ["#箱根寄木細工", "#秘密箱", "#寄木細工", "#日本の技術", "#職人技", "#伝統工芸", "#shorts"]
+  },
+  "item17_amezaiku": {
+    "title": "“あめ細工”で彩るひと夏の思い出　みんなを笑顔に…すすきの・夏祭りに咲く職人の技と心　職人「ほんと幸せな職業です」",
+    "url": "https://www.youtube.com/watch?v=2JC_e0HV1a0",
+    "views": "1,174",
+    "category": "食品・飴細工",
+    "hook_pattern": "Pattern B (기준 선언 / Threshold)",
+    "hook_0s": "職人の真の実力は、命を吹き込むこの一瞬で決まります。",
+    "voice": "ja-JP-NanamiNeural",
+    "bgm": "",
+    "tags": ["#飴細工", "#あめ細工", "#札幌", "#日本の技術", "#職人技", "#伝統工芸", "#shorts"]
+  },
+  "item18_aizome": {
+    "title": "【色をつくる】若き「藍染職人」 世界的ブランド「jimmychoo」とコラボ　唯一無二の藍色を生み出す「BUAISOU」のものづくり",
+    "url": "https://www.youtube.com/watch?v=dQUMibbL07g",
+    "views": "19,220",
+    "category": "染色・藍染",
+    "hook_pattern": "Pattern C (숫자 + 세계 반응 / Number+Global)",
+    "hook_0s": "種から染めまで、たった1人で。世界的ブランドも心を奪われた藍色。",
+    "voice": "ja-JP-NanamiNeural",
+    "bgm": "",
+    "tags": ["#藍染", "#ジャパンブルー", "#BUAISOU", "#日本の技術", "#職人技", "#shorts"]
+  }
+}

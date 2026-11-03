@@ -1,0 +1,17 @@
+{
+  "decision": "보류",
+  "by": "한결",
+  "at": "2026-10-28T11:56:42.187Z",
+  "files": [
+    {
+      "path": "업데이트/latest.md",
+      "mtime": 1793187946988.9634
+    },
+    {
+      "path": "주제후보/2026-10-28_소재5개.md",
+      "mtime": 1793187825348.7798
+    }
+  ],
+  "comment": "보완 중 실패: You've hit your session limit · resets 11:10pm (Asia/Seoul)",
+  "fix": ""
+}
