@@ -81,6 +81,7 @@ test('checkSchedules 는 한 번만 실행하고 기록한다', async (t) => {
   const { mod, fake, cleanup } = loadServer({
     script: () => okOutput('done'),
     patchConfig: (c) => {
+      c.scheduler = true;
       c.schedules = [
         { id: 'daily', time: '08:00', agent: 'sangtta', message: '점검', enabled: true },
         { id: 'off', time: '08:00', agent: 'sangtta', message: 'x', enabled: false },
@@ -100,10 +101,34 @@ test('checkSchedules 는 한 번만 실행하고 기록한다', async (t) => {
 
 test('늦게 따라잡아 실행하면 기록 라벨이 달라진다', async (t) => {
   const { mod, cleanup } = loadServer({
-    patchConfig: (c) => { c.schedules = [{ id: 'late', time: '08:00', agent: 'sangtta', message: '점검' }]; },
+    patchConfig: (c) => { c.scheduler = true; c.schedules = [{ id: 'late', time: '08:00', agent: 'sangtta', message: '점검' }]; },
   });
   t.after(cleanup);
   mod.checkSchedules(at(2026, 11, 2, 9, 0));
   await mod.queues.get('sangtta');
   assert.match(mod.getHistory('sangtta')[0].text, /늦게 따라잡아 실행/);
+});
+
+test('[2026-11-03 사용자 결정] scheduler 가 true 가 아니면 예약을 전혀 실행하지 않는다', async (t) => {
+  for (const scheduler of [undefined, false, 'true', 1]) {
+    const { mod, fake, cleanup } = loadServer({
+      patchConfig: (c) => {
+        if (scheduler === undefined) delete c.scheduler; else c.scheduler = scheduler;
+        c.schedules = [{ id: 'daily', time: '08:00', agent: 'sangtta', message: '점검', enabled: true, approve: true }];
+      },
+    });
+    try {
+      assert.equal(mod.schedulerOn(), false, `scheduler=${JSON.stringify(scheduler)}`);
+      mod.checkSchedules(at(2026, 11, 2, 8, 0));
+      assert.equal(fake.calls.length, 0);
+      assert.equal((mod.state.scheduleRuns || {}).daily, undefined);
+      assert.deepEqual(mod.getHistory('sangtta'), []);
+    } finally { cleanup(); }
+  }
+});
+
+test('예시 설정(config.example.json)은 예약이 꺼져 있고 예약 목록도 비어 있다', () => {
+  const ex = require('../../config.example.json');
+  assert.equal(ex.scheduler, false);
+  assert.deepEqual(ex.schedules, []);
 });
