@@ -6,8 +6,8 @@
 (() => {
   const q = new URLSearchParams(location.search);
   const XSS = q.has('xss') ? '<img src=x onerror="alert(\'xss\')">' : '';
-  const ids = ['leader', 'jisik', 'politics', 'japan', 'hotissue', 'sangtta', 'analyst', 'insta', 'fortune', 'rougo', 'sgiiin'];
-  const names = ['한결', '지우', '정민', '하루', '소라', '도담', '데이', '인아', '복희', '유키', '세나'];
+  const ids = ['leader', 'politics', 'japan', 'hotissue', 'sangtta', 'analyst', 'insta', 'fortune', 'rougo', 'sgiiin'];
+  const names = ['한결', '정민', '하루', '소라', '도담', '데이', '인아', '복희', '유키', '세나'];
   const colors = ['#3b5bdb', '#f59f00', '#e03131', '#1098ad', '#f76707', '#2f9e44', '#7048e8', '#d6336c', '#9c36b5', '#0ca678', '#495057'];
   const agents = ids.map((id, i) => ({
     id, name: names[i] + XSS, title: i === 0 ? '팀장 (총괄 PD)' : `${names[i]} 담당 아주 긴 직책 이름 테스트`, role: '데모용 역할 설명입니다.',

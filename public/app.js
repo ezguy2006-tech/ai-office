@@ -4,7 +4,7 @@
 'use strict';
 
 const $ = (s) => document.querySelector(s);
-const EMOJI = { leader: '📋', jisik: '📚', politics: '🗞️', japan: '🤖', hotissue: '🔥', sangtta: '📈', analyst: '🔎', insta: '📱',
+const EMOJI = { leader: '📋', politics: '🗞️', japan: '🤖', hotissue: '🔥', sangtta: '📈', analyst: '🔎', insta: '📱',
   fortune: '🔮', rougo: '💴', sgiiin: '🎬' };
 
 // 화면에 남기는 개수 상한: 로그가 아무리 길어도 DOM 이 이 이상 커지지 않는다
