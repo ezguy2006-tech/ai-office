@@ -17,7 +17,7 @@ test('같은 직원의 작업은 요청 순서대로 한 번에 하나씩 실행
     },
   });
   t.after(ctx.cleanup);
-  const agent = ctx.mod.agentById('jisik');
+  const agent = ctx.mod.agentById('sangtta');
   const results = await Promise.all(['A', 'B', 'C'].map((p) => ctx.mod.runClaude(agent, p)));
   assert.deepEqual(order, ['A', 'B', 'C']);
   assert.deepEqual(results, ['답:A', '답:B', '답:C']);
@@ -29,12 +29,12 @@ test('앞 작업이 실패해도 다음 작업은 이어서 실행된다', async
     script: (call) => (call.prompt === 'bad' ? { out: [], code: 1, stderr: '터짐' } : okOutput('ok:' + call.prompt)),
   });
   t.after(ctx.cleanup);
-  const agent = ctx.mod.agentById('jisik');
+  const agent = ctx.mod.agentById('sangtta');
   const bad = ctx.mod.runClaude(agent, 'bad');
   const good = ctx.mod.runClaude(agent, 'good');
   await assert.rejects(bad, /터짐/);
   assert.equal(await good, 'ok:good');
-  const roles = ctx.mod.getHistory('jisik').map((h) => h.role);
+  const roles = ctx.mod.getHistory('sangtta').map((h) => h.role);
   assert.ok(roles.includes('error') && roles.includes('assistant'));
 });
 
@@ -44,16 +44,16 @@ test('서로 다른 직원의 작업은 동시에 돈다', async (t) => {
     script: async () => { active++; maxActive = Math.max(maxActive, active); await sleep(30); active--; return okOutput('ok'); },
   });
   t.after(ctx.cleanup);
-  await Promise.all([ctx.mod.runClaude(ctx.mod.agentById('jisik'), 'x'), ctx.mod.runClaude(ctx.mod.agentById('politics'), 'y')]);
+  await Promise.all([ctx.mod.runClaude(ctx.mod.agentById('sangtta'), 'x'), ctx.mod.runClaude(ctx.mod.agentById('politics'), 'y')]);
   assert.equal(maxActive, 2);
 });
 
 test('세션: 응답의 session_id 를 저장해 다음 호출에 --resume 으로 넘기고, newSession 이면 안 넘긴다', async (t) => {
   const ctx = loadServer({ script: () => okOutput('ok', 'sess-xyz') });
   t.after(ctx.cleanup);
-  const agent = ctx.mod.agentById('jisik');
+  const agent = ctx.mod.agentById('sangtta');
   await ctx.mod.runClaude(agent, '1');
-  assert.equal(ctx.mod.state.sessions.jisik, 'sess-xyz');
+  assert.equal(ctx.mod.state.sessions.sangtta, 'sess-xyz');
   await ctx.mod.runClaude(agent, '2');
   await ctx.mod.runClaude(agent, '3', { newSession: true });
   const [c1, c2, c3] = ctx.fake.calls.map((c) => c.argv);
@@ -65,12 +65,12 @@ test('세션: 응답의 session_id 를 저장해 다음 호출에 --resume 으�
 test('로그인 안 된 오류에는 로그인 안내가 붙는다', async (t) => {
   const ctx = loadServer({ script: () => ({ out: [], code: 1, stderr: 'Not logged in' }) });
   t.after(ctx.cleanup);
-  await assert.rejects(ctx.mod.runClaude(ctx.mod.agentById('jisik'), 'x'), /로그인이 필요/);
+  await assert.rejects(ctx.mod.runClaude(ctx.mod.agentById('sangtta'), 'x'), /로그인이 필요/);
 });
 
 test('quiet 작업은 대화 기록에 답변을 남기지 않는다', async (t) => {
   const ctx = loadServer();
   t.after(ctx.cleanup);
-  await ctx.mod.runClaude(ctx.mod.agentById('jisik'), 'x', { quiet: true });
-  assert.deepEqual(ctx.mod.getHistory('jisik'), []);
+  await ctx.mod.runClaude(ctx.mod.agentById('sangtta'), 'x', { quiet: true });
+  assert.deepEqual(ctx.mod.getHistory('sangtta'), []);
 });
