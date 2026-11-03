@@ -50,7 +50,11 @@ Windows PC 에서 돌리는 **AI 직원 11명의 사무실**입니다. 웹 화�
 ## 테스트
 
 ```bash
+node --test tests/server
+```
+
+```bash
 py -m pytest tests
 ```
 
-파이썬 도구(`yt_tool.py`, 인스타 도구) 테스트입니다. 실제 YouTube·Instagram·GitHub 는 호출하지 않습니다.
+위는 서버(예약·결재·기록·작업 대기열), 아래는 파이썬 도구(`yt_tool.py`, 인스타 도구) 테스트입니다. 실제 Claude CLI·YouTube·Instagram·GitHub 는 호출하지 않습니다.
