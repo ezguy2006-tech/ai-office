@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import yt_dlp
+import analysis
 from common import read_json, setup_stdout, write_text_atomic  # noqa: F401  (직원 도구들이 yc.setup_stdout() 로 부르는 이름 유지)
 
 
@@ -109,10 +110,16 @@ def cmd_perf(yt, channel, perf_path):
         if not rs:
             continue
         tot = sum(r["views"] for r in rs)
-        print(f"■ {kind} {len(rs)}편 · 총 조회 {tot:,} · 평균 {tot // len(rs):,}")
+        med = analysis.describe([r["views"] for r in rs])["median"]
+        print(f"■ {kind} {len(rs)}편 · 총 조회 {tot:,} · 평균 {tot // len(rs):,} · 중앙값 {analysis.fmt_num(med)}")
         for r in rs:
             lr = r["likes"] / r["views"] * 100 if r["views"] else 0
             print(f"  {r['views']:>7,} · 좋아요 {r['likes']:>3} ({lr:.1f}%) · {r['dur']}초 · {r['date']} · {(r['title'] or '')[:60]} · https://youtu.be/{r['id']}")
+        skew = analysis.skew_note([r["views"] for r in rs])
+        if skew:
+            print(f"  ※ {skew}")
+        if analysis.grade(len(rs)) != "충분":
+            print(f"  ※ {analysis.sample_note(len(rs))}")
         print()
 
 
@@ -158,6 +165,10 @@ def search_videos(yt, query, *, fetch, limit, days, max_dur=None, this_week=Fals
             and (max_dur is None or (v.get("duration") or 0) <= max_dur)][:limit]
 
 
+SEARCH_NOTE = ("※ [Nx] 는 그 채널 최근 영상(쇼츠·롱폼 탭 각 30개까지) 조회 중앙값 대비 배수입니다. '?x' 는 채널 평균을 못 구한 영상이라 "
+               "다른 영상과 배수로 비교하지 마세요. 조회수는 올라온 지 오래될수록 쌓이므로 업로드일이 다른 영상끼리는 공정한 비교가 아닙니다.")
+
+
 def ratio_text(x):
     return (">100x" if x > 100 else f"{x:.1f}x") if x else "?x"
 
@@ -181,6 +192,8 @@ def print_search_by_ratio(query, days, vids, meds, long_note=False):
         print(f"    채널: {v.get('channel')} · 조회 {v.get('view_count') or 0:,} (채널 중앙값 {medtxt}) "
               f"· {d[:4]}-{d[4:6]}-{d[6:]} · {dur}초{kind}")
         print(f"    {v.get('webpage_url')}\n")
+    if rows:
+        print(SEARCH_NOTE)
 
 
 def print_search_by_views(query, days, max_dur, vids, meds):
@@ -194,6 +207,8 @@ def print_search_by_views(query, days, max_dur, vids, meds):
         print(f"[{ratio_text(x)}] {v.get('title')}")
         print(f"    채널: {v.get('channel')} · 조회 {v.get('view_count') or 0:,} · {v.get('upload_date')} · {v.get('duration')}초")
         print(f"    {v.get('webpage_url')}\n")
+    if rows:
+        print(SEARCH_NOTE)
 
 
 # ---------- 겹침 검사 ----------

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import analysis  # noqa: E402
 import yt_common as yc  # noqa: E402
 from common import read_json, setup_stdout, write_text_atomic  # noqa: E402
 
@@ -114,7 +115,11 @@ def report(a):
     old = read_json(prev[-1], None) if prev else None  # 직전 파일이 깨졌으면 '비교 없음'으로
     if not isinstance(old, dict):
         old = None
-    print(f"기준 {cur.get('date', a.date)} {cur.get('time', '')} · 비교 대상 {old['date'] if old else '없음(첫 스냅샷)'}\n")
+    # 직전 스냅샷이 며칠 전인지 — 하루 걸러 실행하면 '전일 대비'가 사실이 아니므로 실제 간격을 적는다
+    gap = analysis.gap_days(cur.get("date", a.date), old.get("date")) if old else None
+    label = analysis.change_label(gap)
+    when = f" ({gap}일 전)" if gap and gap > 0 else ""
+    print(f"기준 {cur.get('date', a.date)} {cur.get('time', '')} · 비교 대상 {old['date'] + when if old else '없음(첫 스냅샷)'}\n")
 
     d7 = (base - timedelta(days=7)).strftime("%Y%m%d")
     for h, ch in cur["channels"].items():
@@ -129,7 +134,7 @@ def report(a):
         print(f"  최근 7일 업로드(수집 범위 안): {len(week)}편")
         for v in sorted(vids, key=lambda v: v.get("views") or 0, reverse=True)[:3]:
             p = ov.get(v["id"])
-            dv = f" ({(v['views'] or 0) - (p['views'] or 0):+,} 전일 대비)" if p and p.get("views") is not None else ""
+            dv = f" ({(v['views'] or 0) - (p['views'] or 0):+,} {label})" if p and p.get("views") is not None else ""
             d = v.get("upload_date") or ""
             # 제목이 비어 있는 영상이 있어도 멈추지 않는다 (예전에는 None[:50] 로 TypeError)
             print(f"    [{v['kind']}] {(v.get('title') or '(제목 없음)')[:50]} · 조회 {fmt(v.get('views'))}{dv} · 좋아요 {fmt(v.get('likes'))} "
@@ -137,7 +142,20 @@ def report(a):
         views = [v.get("views") or 0 for v in vids]
         if views:
             print(f"  최신 {len(views)}편 평균 조회 {sum(views) // len(views):,} · 최고 {max(views):,} · 최저 {min(views):,}")
+            # 쇼츠와 롱폼은 조회 규모가 달라 한 평균에 섞이면 읽기 어렵다 — 종류별 중앙값과 믿을 수 있는 정도를 덧붙인다
+            for kind in ("쇼츠", "롱폼"):
+                kv = [v.get("views") or 0 for v in vids if v.get("kind") == kind]
+                d = analysis.describe(kv)
+                if not d:
+                    continue
+                print(f"  {kind} {d['n']}편 중앙값 {analysis.fmt_num(d['median'])} · 평균 {analysis.fmt_num(d['mean'])}")
+                if analysis.grade(d["n"]) != "충분":
+                    print(f"    ※ {analysis.sample_note(d['n'])}")
+                skew = analysis.skew_note(kv)
+                if skew:
+                    print(f"    ※ {skew}")
         print()
+    print("※ 수집 범위: 채널마다 최신 쇼츠 10편·롱폼 5편만 자세히 읽음 (전체 평균이 아님)")
     print("※ 최근 90일 쇼츠 조회수·시청 시간·노출수·CTR·수익은 공개 데이터로 알 수 없음 → 'Studio 값 필요'로 표기")
 
 

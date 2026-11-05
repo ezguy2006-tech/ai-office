@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import analysis  # noqa: E402
 import common  # noqa: E402
 from ig_common import GraphError, graph_request, scrub  # noqa: E402
 
@@ -78,7 +79,9 @@ def report(a):
     cur = json.loads(cur_p.read_text(encoding="utf-8"))
     prev = [p for p in snaps if p.stem < a.date]
     old = json.loads(prev[-1].read_text(encoding="utf-8")) if prev else None
-    print(f"기준 {cur['date']} {cur['time']} · 비교 {old['date'] if old else '없음(첫 집계)'}\n")
+    gap = analysis.gap_days(cur.get("date"), old.get("date")) if old else None
+    when = f" ({gap}일 전)" if gap and gap > 0 else ""  # 하루 걸러 실행하면 팔로워 증감도 그만큼의 기간 변화다
+    print(f"기준 {cur['date']} {cur['time']} · 비교 {old['date'] + when if old else '없음(첫 집계)'}\n")
     for key, acc in cur["accounts"].items():
         print(f"■ @{key} ({acc['label']})")
         if acc.get("error"):
@@ -94,6 +97,16 @@ def report(a):
               f"· 좋아요 {tot('likes')} · 댓글 {tot('comments')}")
         for m in sorted(media, key=lambda m: m.get("views") or 0, reverse=True)[:3]:
             print(f"    {m['date']} 조회 {m.get('views')} · 도달 {m.get('reach')} · 저장 {m.get('saved')} · {m['caption']} · {m.get('permalink')}")
+        reach = [m.get("reach") for m in media]
+        d = analysis.describe(reach)
+        if d:
+            dv = analysis.describe([m.get("views") for m in media])
+            print(f"  게시물당 도달 중앙값 {analysis.fmt_num(d['median'])}" + (f" · 조회 중앙값 {analysis.fmt_num(dv['median'])}" if dv else ""))
+            if analysis.grade(d["n"]) != "충분":
+                print(f"    ※ {analysis.sample_note(d['n'], '개')}")
+            skew = analysis.skew_note(reach)
+            if skew:
+                print(f"    ※ {skew}")
         failed = [m for m in media if m.get("insight_error")]
         if failed:
             print(f"  ⚠️ 인사이트 {len(failed)}/{len(media)}개 읽기 실패 — 위 합계에서 빠짐 ({failed[0]['insight_error']})")

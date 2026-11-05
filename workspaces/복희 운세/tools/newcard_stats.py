@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import analysis  # noqa: E402
 from common import read_json, setup_stdout  # noqa: E402
 
 CUT = "20261026"
@@ -82,6 +83,9 @@ def main(argv=None):
         line("옛 9초", old9)
         line("옛 32초", old32)
         line("새 카드", new)
+        print(f"  ※ 새 카드 {analysis.sample_note(len(new))}")
+        if len(new) < 10:
+            print("  ※ 새 카드 영상이 10편 미만 — 효과 결론은 보류하고 추세만 보고하세요 (복희 가이드 기준)")
         x = sorted(v["views"] for v in new)
         if len(x) > 1:
             print("새 카드 최고 제외 중앙값", st.median(x[:-1]), x)
@@ -112,6 +116,9 @@ def main(argv=None):
         base = [v for v in new if v["date"] < a.test_from]
         test = [v for v in new if v["date"] >= a.test_from]
         print(f"기준 구간 {CUT}~{a.test_from} 전날: {len(base)}편 / 시험 구간 {a.test_from}~: {len(test)}편")
+        print(f"  ※ 기준 구간 {analysis.sample_note(len(base))} · 시험 구간 {analysis.sample_note(len(test))}")
+        if min(len(base), len(test)) < 10:
+            print("  ※ 어느 한쪽이 10편 미만 — 축·슬롯별 숫자는 우연의 영향이 커서 결론을 내리지 마세요")
         for ax in ("zodiac", "age", "hanja"):
             for n, g in (("기준", base), ("시험", test)):
                 s = [v for v in g if axis(v["title"]) == ax]

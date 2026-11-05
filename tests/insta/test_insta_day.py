@@ -127,3 +127,15 @@ def test_report_missing_followers_does_not_crash(day, capsys):
 def test_report_no_snapshot(day, capsys):
     day.main(["report", "--date", "2026-01-01"])
     assert capsys.readouterr().out == "2026-01-01 스냅샷이 없습니다. 먼저 snapshot 을 실행하세요.\n"
+
+
+def test_report_shows_gap_median_and_sample_notes(day, capsys):
+    """[개선] 비교 대상이 며칠 전인지, 게시물당 도달 중앙값, 표본이 적다는 경고를 보여 준다"""
+    write_snap(day, "2026-10-31", {"seonggihu2": acc(followers_count=8)})
+    media = [{"date": "d", "caption": "c", "reach": r, "views": r * 2, "insight_error": None} for r in (5, 5, 6, 7, 900)]
+    write_snap(day, "2026-11-03", {"seonggihu2": acc(followers_count=10, media=media)})
+    day.main(["report", "--date", "2026-11-03"])
+    out = capsys.readouterr().out
+    assert "비교 2026-10-31 (3일 전)" in out and "팔로워 10 (+2)" in out
+    assert "게시물당 도달 중앙값 6 · 조회 중앙값 12" in out
+    assert "※ 표본 5개 — 참고용(10개 미만" in out and "최고 900이 중앙값 6의 150배" in out
