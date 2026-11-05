@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import analysis  # noqa: E402
 import yt_common as yc  # noqa: E402
 from common import read_json, setup_stdout, write_text_atomic  # noqa: E402
 
@@ -71,12 +72,14 @@ def collect():
 def report():
     d, stem = latest()
     print(f"기준 파일: {stem}")
+    summary = {}  # 채널별 조회 목록·구독자 — 마지막에 두 채널을 비교하는 요약에 쓴다
     for name, c in d.items():
         v = [x for x in c.get("videos", []) if isinstance(x, dict) and "error" not in x]
         if not v:
             print(f"\n■ {c.get('channel') or name} · 수집된 쇼츠 없음 (collect 를 다시 실행해 보세요)")
             continue
         views = [x["views"] or 0 for x in v]
+        summary[name] = {"label": c.get("channel") or name, "views": views, "subs": v[0].get("subs")}
         lr = [(x["likes"] or 0) / max(x["views"] or 1, 1) * 100 for x in v]
         hrs = Counter(datetime.fromtimestamp(x["ts"], KST).hour for x in v if x.get("ts"))
         dates = sorted(x["date"] for x in v if x.get("date"))
@@ -90,6 +93,16 @@ def report():
             print(f"  {label}:")
             for x in rows:
                 print(f"    {x['views'] or 0:>8,} {x.get('dur')}초 {x.get('date')} | {x.get('title')}")
+        skew = analysis.skew_note(views)
+        if skew:
+            print(f"  ※ {skew}")
+    if len(summary) == 2:
+        (_, a), (_, b) = summary.items()
+        note = analysis.compare_note(a["label"], a["views"], b["label"], b["views"])
+        if note:
+            print(f"\n■ 두 채널 비교\n  {note}")
+            if a.get("subs") and b.get("subs") and a["subs"] != b["subs"]:
+                print(f"  ※ 구독자 {a['label']} {a['subs']:,} vs {b['label']} {b['subs']:,} — 구독자 규모가 다르면 조회 차이의 원인을 화면·주제 때문이라고 단정하지 마세요")
 
 
 def _download(url):

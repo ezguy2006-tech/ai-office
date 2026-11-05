@@ -19,10 +19,11 @@ def test_perf_table_and_json(name, load_tool, fake, capsys):
     t.main(["perf"])
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"구독자 17 · 저장 {t.PERF}"
-    assert out[2] == "■ 쇼츠 2편 · 총 조회 400 · 평균 200"
+    assert out[2] == "■ 쇼츠 2편 · 총 조회 400 · 평균 200 · 중앙값 200"
     assert out[3] == "      300 · 좋아요   0 (0.0%) · 30초 · 20261102 · 쇼츠 B · https://youtu.be/s2"
     assert out[4] == "      100 · 좋아요   5 (5.0%) · 25초 · 20261101 · 쇼츠 A · https://youtu.be/s1"
-    assert out[6] == "■ 롱폼 1편 · 총 조회 0 · 평균 0"
+    assert out[5] == "  ※ 표본 2편 — 표본 부족(5편 미만, 결론을 내리지 말고 추세만 참고)"  # 표본이 적으면 경고가 붙는다
+    assert out[7] == "■ 롱폼 1편 · 총 조회 0 · 평균 0 · 중앙값 0"
     saved = json.loads(t.PERF.read_text(encoding="utf-8"))
     assert saved["subs"] == 17 and [v["id"] for v in saved["videos"]] == ["s1", "s2", "l1"]
     # perf 상세 조회에는 언어 옵션이 없어야 한다 (좋아요·구독자 수가 비는 문제)

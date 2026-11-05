@@ -204,3 +204,17 @@ test('publishUpdate: 이전에 만든 오래된 latest.md 와 엉뚱한 경로�
   mod.publishUpdate(agent, 0);
   assert.equal(fs.readFileSync(path.join(agent.publishTo, 'latest.md'), 'utf8'), 'old');
 });
+
+test('보고서(report) 결재 요청에는 분석 신뢰도 검토 기준이 들어간다 / 영상 기획(content) 결재에는 들어가지 않는다', async (t) => {
+  const ctx = loadServer({ script: approvalScript([{ decision: '승인', comment: 'ok', fix: '' }]) });
+  t.after(ctx.cleanup);
+  await ctx.mod.runWithApproval(ctx.mod.agentById('analyst'), '오늘 보고서 써 줘'); // 데이: approval=report
+  await ctx.mod.runWithApproval(ctx.mod.agentById('politics'), '대본 써 줘');       // 정민: approval=content
+  const asks = ctx.fake.calls.map((c) => c.prompt).filter((p) => p.includes('[결재 요청]'));
+  assert.equal(asks.length, 2);
+  const [report, content] = asks;
+  for (const must of ['분석의 신뢰도도 본다', "'표본 부족'·'참고용'이라 한 숫자로 결론을 냈으면 반려", '평균만 근거로', "'전일 대비'인데 실제 간격이 다르면 반려", '다시 계산']) {
+    assert.ok(report.includes(must), must);
+  }
+  assert.ok(!content.includes('분석의 신뢰도도 본다'));
+});
