@@ -5,15 +5,14 @@
   python tools/status.py --days 7  # 최근 7일 발행 기록
 """
 import argparse
-import csv
-import io
 import json
-import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import common  # noqa: E402
+import win_tasks  # noqa: E402
 
 PROJECT = Path(r"C:\Users\ezguy\Downloads\안티운세")
 RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중", "267011": "아직 실행 안 됨", "267014": "강제 종료됨"}
@@ -21,24 +20,16 @@ RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중"
 
 def tasks():
     try:
-        raw = subprocess.run(["schtasks", "/query", "/fo", "csv", "/v"], capture_output=True,
-                             timeout=60).stdout.decode("cp949", errors="replace")
-    except Exception as e:
+        found = win_tasks.read_tasks(lambda name: name.startswith("AntiFortune"))
+    except win_tasks.TasksError as e:
         print(f"예약 작업을 읽지 못했습니다: {e}\n")
         return
-    rows = list(csv.reader(io.StringIO(raw)))
-    idx = {k: i for i, k in enumerate(rows[0])} if rows else {}
-    col = lambda r, *ns: next((r[idx[n]] for n in ns if n in idx and idx[n] < len(r)), "")
-    seen = set()
     print("■ 예약 작업 (AntiFortune)")
-    for r in rows[1:]:
-        name = col(r, "작업 이름", "TaskName").strip("\\")
-        if not name.startswith("AntiFortune") or name in seen:
-            continue
-        seen.add(name)
-        code = col(r, "마지막 결과", "Last Result")
-        print(f"  {name} | {col(r, '예약된 작업 상태', 'Scheduled Task State')} | 마지막 {col(r, '마지막 실행 시간', 'Last Run Time')} "
-              f"→ {RESULT.get(code, code)} | 다음 {col(r, '다음 실행 시간', 'Next Run Time')}")
+    for t in found:
+        print(f"  {t['name']} | {t['state']} | 마지막 {t['last_run']} "
+              f"→ {RESULT.get(t['last_result'], t['last_result'])} | 다음 {t['next_run']}")
+    if not found:
+        print("  AntiFortune 로 시작하는 예약 작업이 없습니다 (지워졌거나 이름이 바뀜)")
     print()
 
 
@@ -49,7 +40,11 @@ def history(days):
     except Exception as e:
         print(f"history.json 읽기 실패: {e}\n")
         return
-    recent = [x for x in h if x.get("date", "") >= since]
+    if not isinstance(h, list):
+        print("history.json 이 목록 형식이 아닙니다\n")
+        return
+    h = [x for x in h if isinstance(x, dict)]  # 항목이 글자·null 이어도 건너뛴다
+    recent = [x for x in h if str(x.get("date") or "") >= since]
     print(f"■ 최근 {days}일 발행 기록 ({len(recent)}건)")
     titles = {}
     for x in h:
@@ -57,7 +52,7 @@ def history(days):
     for x in recent:
         dup = [d for d in titles.get(x.get("title"), []) if d != x.get("date")]
         mark = f" ⚠️ 같은 제목 {', '.join(dup)}에도 발행" if dup else ""
-        print(f"  {x.get('date')} {x.get('slot'):<8} [{x.get('type')}] {x.get('title')}{mark}")
+        print(f"  {x.get('date')} {str(x.get('slot')):<8} [{x.get('type')}] {x.get('title')}{mark}")
     print()
 
 
@@ -83,9 +78,15 @@ def outputs_and_log():
         print(f"  마지막 줄: {lines[-1][:160] if lines else ''}")
 
 
-p = argparse.ArgumentParser()
-p.add_argument("--days", type=int, default=3)
-a = p.parse_args()
-tasks()
-history(a.days)
-outputs_and_log()
+def main(argv=None):
+    common.setup_stdout()
+    p = argparse.ArgumentParser()
+    p.add_argument("--days", type=int, default=3)
+    a = p.parse_args(argv)
+    tasks()
+    history(a.days)
+    outputs_and_log()
+
+
+if __name__ == "__main__":
+    main()

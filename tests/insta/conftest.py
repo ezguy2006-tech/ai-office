@@ -103,6 +103,8 @@ def load(path, tmp_path=None):
         dst = tmp_path / "ws" / path.parent.parent.name / "tools" / path.name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(path, dst)
+        if not (tmp_path / "shared").exists():  # 도구가 parents[3]/shared 의 공통 코드를 쓴다
+            shutil.copytree(REPO / "shared", tmp_path / "shared", ignore=shutil.ignore_patterns("__pycache__"))
         path = dst
     spec = importlib.util.spec_from_file_location(f"t_{path.stem}_{abs(hash(str(path)))}", path)
     mod = importlib.util.module_from_spec(spec)

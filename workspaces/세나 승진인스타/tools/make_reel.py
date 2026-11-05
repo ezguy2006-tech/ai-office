@@ -16,12 +16,14 @@ reel.json:
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+from common import setup_stdout  # noqa: E402
 
 INSTA = Path(r"C:\Users\ezguy\Downloads\클로드\insta-cardnews")
 WORKAUTO = Path(r"C:\Users\ezguy\Downloads\클로드\업무자동화")
@@ -33,7 +35,10 @@ W, H, FPS = 1080, 1920, 30
 
 
 def run(cmd):
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        raise RuntimeError(f"실행 파일을 찾지 못했습니다: {cmd[0]} — 설치되어 있고 PATH 에 있는지 확인하세요") from None
     if r.returncode != 0:
         raise RuntimeError(f"명령 실패: {' '.join(map(str, cmd[:6]))}...\n{r.stderr[-1500:]}")
     return r.stdout
@@ -45,9 +50,14 @@ def duration(path):
         import wave
         with wave.open(str(path)) as w:
             return w.getnframes() / w.getframerate()
-    import re
-    r = subprocess.run(["ffmpeg", "-i", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    h, m, s = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr).groups()
+    try:
+        r = subprocess.run(["ffmpeg", "-i", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        raise RuntimeError("ffmpeg 를 찾지 못했습니다 — ffmpeg 를 설치하고 PATH 에 추가하세요") from None
+    found = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr)
+    if not found:
+        raise RuntimeError(f"파일 길이를 읽지 못했습니다(비어 있거나 깨진 파일일 수 있음): {path}")
+    h, m, s = found.groups()
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
@@ -107,6 +117,14 @@ def make_audio(reel, base):
 
 def make_video(reel, base, work):
     # ffmpeg 필터에 한글 경로가 들어가면 깨지므로 글꼴·자막 텍스트는 영문 경로 작업 폴더로 복사한다
+    for f in (FONT_SRC, FONT_BLACK_SRC):
+        if not f.exists():
+            raise RuntimeError(f"글꼴 파일이 없습니다: {f}")
+    missing = [str(base / d / f"cut{i}.{ext}") for i in range(1, len(reel["cuts"]) + 1)
+               for d, ext in (("images", "jpg"), ("audio", "wav")) if not (base / d / f"cut{i}.{ext}").exists()]
+    if missing:
+        raise RuntimeError("합성에 필요한 파일이 없습니다 (사진·나레이션을 먼저 만드세요):\n  " + "\n  ".join(missing[:6])
+                           + ("\n  ..." if len(missing) > 6 else ""))
     work.mkdir(parents=True, exist_ok=True)
     font = work / "font.otf"
     font_black = work / "font_black.otf"
@@ -166,9 +184,14 @@ def approved(reel_path):
     rel = reel_path.relative_to(ws).as_posix()
     now_mtime = reel_path.stat().st_mtime * 1000
     for f in sorted((ws / "결재").glob("*.json"), reverse=True) if (ws / "결재").exists() else []:
-        rec = json.loads(f.read_text(encoding="utf-8"))
-        for item in rec.get("files", []):
-            if item.get("path") == rel:
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # 깨진 결재 기록은 건너뛴다 (승인으로 인정하지도 않는다)
+        if not isinstance(rec, dict):
+            continue
+        for item in rec.get("files") or []:
+            if isinstance(item, dict) and item.get("path") == rel:
                 if rec.get("decision") != "승인":
                     return False, f"가장 최근 결재가 '{rec.get('decision')}'입니다 ({f.name}). 고칠 점: {rec.get('fix', '')}"
                 if now_mtime > item.get("mtime", 0) + 1000:
@@ -177,22 +200,48 @@ def approved(reel_path):
     return False, "이 reel.json 에 대한 팀장 결재 기록이 없습니다. 기획·대본을 먼저 결재 올려야 합니다."
 
 
-p = argparse.ArgumentParser()
-p.add_argument("reel_json")
-p.add_argument("--only", choices=["images", "audio", "video"])
-p.add_argument("--work", default=str(Path(os.environ.get("TEMP", "C:/Temp")) / "sena_reel_work"))
-a = p.parse_args()
-reel_path = Path(a.reel_json).resolve()
-reel = json.loads(reel_path.read_text(encoding="utf-8"))
-base = reel_path.parent
-ok, why = approved(reel_path)
-print(f"결재 확인: {why}")
-if not ok:
-    print("영상 제작을 멈춥니다 - 팀장 결재 승인 후에 다시 실행하세요.")
-    sys.exit(1)
-if a.only in (None, "images"):
-    make_images(reel, base)
-if a.only in (None, "audio"):
-    make_audio(reel, base)
-if a.only in (None, "video"):
-    make_video(reel, base, Path(a.work))
+def load_reel(reel_path):
+    """reel.json 을 읽고 모양을 검사한다 (cuts 가 없거나 narration·caption 이 빠져 있으면 중간에 KeyError 로 멈추므로 먼저 알린다)."""
+    try:
+        reel = json.loads(reel_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"reel.json 을 읽지 못했습니다: {e}")
+    cuts = reel.get("cuts") if isinstance(reel, dict) else None
+    if not isinstance(cuts, list) or not cuts:
+        raise SystemExit("reel.json 에 cuts(컷 목록)가 없습니다")
+    for i, c in enumerate(cuts, 1):
+        if not isinstance(c, dict) or not all(isinstance(c.get(k), str) and c.get(k).strip() for k in ("narration", "caption")):
+            raise SystemExit(f"컷 {i} 에 narration(나레이션)·caption(자막)이 없습니다")
+    return reel
+
+
+def main(argv=None):
+    setup_stdout()
+    p = argparse.ArgumentParser()
+    p.add_argument("reel_json")
+    p.add_argument("--only", choices=["images", "audio", "video"])
+    p.add_argument("--work", default=str(Path(os.environ.get("TEMP", "C:/Temp")) / "sena_reel_work"))
+    a = p.parse_args(argv)
+    reel_path = Path(a.reel_json).resolve()
+    if not reel_path.exists():
+        raise SystemExit(f"reel.json 이 없습니다: {reel_path}")
+    ok, why = approved(reel_path)
+    print(f"결재 확인: {why}")
+    if not ok:
+        print("영상 제작을 멈춥니다 - 팀장 결재 승인 후에 다시 실행하세요.")
+        sys.exit(1)
+    reel = load_reel(reel_path)
+    base = reel_path.parent
+    try:
+        if a.only in (None, "images"):
+            make_images(reel, base)
+        if a.only in (None, "audio"):
+            make_audio(reel, base)
+        if a.only in (None, "video"):
+            make_video(reel, base, Path(a.work))
+    except RuntimeError as e:
+        raise SystemExit(f"중단: {e}")
+
+
+if __name__ == "__main__":
+    main()

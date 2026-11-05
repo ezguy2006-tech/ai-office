@@ -2,21 +2,15 @@
 사용법: python -X utf8 tools/run_post.py <a|b|c>
 """
 import os
-import re
 import sys
 import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+from common import scrub  # noqa: E402
 
 INSTA_DIR = r"C:\Users\ezguy\Downloads\클로드\insta-cardnews"
 ACCOUNTS = ("a", "b", "c")
-
-
-def scrub(text):
-    """auto_post 가 오류로 끝날 때 traceback 에 토큰이 찍히지 않게 가린다"""
-    text = re.sub(r"(access_token=)[^&\s'\"]+", r"\1***", str(text))
-    for k, v in os.environ.items():
-        if k.startswith("IG_TOKEN_") and v and len(v) >= 8:
-            text = text.replace(v, "***")
-    return text
 
 
 def main(argv=None, insta_dir=INSTA_DIR):

@@ -10,17 +10,12 @@
 import json
 import re
 import statistics
-import sys
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import yt_dlp
-
-
-def setup_stdout():
-    """Windows 콘솔에서도 한국어·일본어가 깨지지 않게"""
-    sys.stdout.reconfigure(encoding="utf-8")
+from common import read_json, setup_stdout, write_text_atomic  # noqa: F401  (직원 도구들이 yc.setup_stdout() 로 부르는 이름 유지)
 
 
 # ---------- yt-dlp 호출 ----------
@@ -106,8 +101,8 @@ def cmd_perf(yt, channel, perf_path):
         rows.append({"kind": "쇼츠" if tab == "shorts" else "롱폼", "id": vid, "title": title,
                      "date": d.get("upload_date"), "dur": d.get("duration"), "views": d.get("view_count") or 0,
                      "likes": d.get("like_count") or 0, "comments": d.get("comment_count") or 0})
-    perf_path.write_text(json.dumps({"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "subs": subs, "videos": rows},
-                                    ensure_ascii=False, indent=1), encoding="utf-8")
+    write_text_atomic(perf_path, json.dumps({"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "subs": subs, "videos": rows},
+                                            ensure_ascii=False, indent=1))
     print(f"구독자 {subs} · 저장 {perf_path}\n")
     for kind in ("쇼츠", "롱폼"):
         rs = sorted([r for r in rows if r["kind"] == kind], key=lambda r: r["views"], reverse=True)
@@ -139,11 +134,13 @@ def channel_median(yt, channel_url, cache):
 
 
 def channel_medians(yt, vids, cache_path):
-    cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
+    cache = read_json(cache_path, {})  # 쓰다 꺼져 깨진 캐시 때문에 search 가 계속 멈추지 않게
+    if not isinstance(cache, dict):
+        cache = {}
     chans = {v.get("channel_url") for v in vids if v.get("channel_url")}
     with ThreadPoolExecutor(6) as ex:
         meds = dict(zip(chans, ex.map(lambda c: channel_median(yt, c, cache), chans)))
-    cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    write_text_atomic(cache_path, json.dumps(cache, ensure_ascii=False))
     return meds
 
 
@@ -211,8 +208,9 @@ def local_files(dirs, label, exts):
 
 
 def perf_titles(perf_path):
-    if perf_path.exists():
-        return [f"(내 채널) {v['title']}" for v in json.loads(perf_path.read_text(encoding="utf-8"))["videos"]]
+    data = read_json(perf_path, None)
+    if isinstance(data, dict) and isinstance(data.get("videos"), list):
+        return [f"(내 채널) {v.get('title')}" for v in data["videos"] if isinstance(v, dict)]
     print("※ data/내채널_성과.json 이 없어 먼저 perf 를 실행하면 내 채널 제목까지 검사합니다.")
     return []
 

@@ -2,41 +2,14 @@
 오늘 18:30 a 계정 깃허브 후보 모의 점검 (읽기 전용).
 github.com/trending 과 GitHub API 만 조회하고 큐 저장·LLM 호출·게시는 하지 않는다.
 """
-import os
-import re
-import socket
 import sys
-import urllib.error
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+from common import scrub  # noqa: E402
+from gh_common import is_rate_limit, short_reason as reason  # noqa: E402
 
 INSTA_DIR = r"C:\Users\ezguy\Downloads\클로드\insta-cardnews"
-
-
-def scrub(text):
-    """오류 메시지에 토큰(GitHub·인스타)이 섞여 나가지 않게 가린다"""
-    text = re.sub(r"(access_token=|token=)[^&\s'\"]+", r"\1***", str(text))
-    for k, v in os.environ.items():
-        secret = k.startswith("IG_TOKEN_") or k == "GH_TOKEN" or ("GITHUB" in k and "TOKEN" in k)
-        if secret and v and len(v) >= 8:
-            text = text.replace(v, "***")
-    return text
-
-
-def is_rate_limit(e):
-    if isinstance(e, urllib.error.HTTPError):
-        remaining = e.headers.get("X-RateLimit-Remaining") if e.headers else None
-        return e.code == 429 or (e.code == 403 and remaining == "0")
-    return "rate limit" in str(e).lower()
-
-
-def reason(e):
-    if is_rate_limit(e):
-        return "GitHub API 요청 한도 초과(레이트 리밋)"
-    if isinstance(e, urllib.error.HTTPError):
-        return f"HTTP {e.code}"
-    r = getattr(e, "reason", e)
-    if isinstance(e, (TimeoutError, socket.timeout)) or isinstance(r, (TimeoutError, socket.timeout)):
-        return "시간 초과"
-    return scrub(str(e))[:60]
 
 
 def load_gt():

@@ -14,9 +14,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import yt_dlp
-
-sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import yt_common as yc  # noqa: E402
+from common import read_json, setup_stdout, write_text_atomic  # noqa: E402
 
 CHANNELS = {
     "@today-teojim": "오늘 뭐 터짐",
@@ -31,34 +31,29 @@ RECENT_VIDEOS = 5    # 채널별로 자세히 볼 최신 롱폼 수
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 SNAP = DATA / "snapshots"
-SNAP.mkdir(parents=True, exist_ok=True)
 CACHE = DATA / "_video_cache.json"   # 영상별 변하지 않는 값(업로드일·길이) 캐시
 
-FLAT = {"quiet": True, "no_warnings": True, "extract_flat": True, "extractor_args": {"youtube": {"lang": ["ko"]}}}
 # 상세 조회는 한국어 옵션을 쓰지 않는다 — lang=ko 이면 구독자·좋아요 수가 비어서 온다 (2026-10-24 실측).
-# 제목은 목록(FLAT, 한국어)에서 가져온다.
-FULL = {"quiet": True, "no_warnings": True, "skip_download": True}
+# 제목은 목록(한국어)에서 가져온다.
+YT = yc.YT(*yc.perf_options("ko"))
 
 
 def flat_tab(handle, tab):
     try:
-        with yt_dlp.YoutubeDL(FLAT) as y:
-            info = y.extract_info(f"https://www.youtube.com/{handle}/{tab}", download=False)
-        return info.get("entries") or []
+        return YT.flat(f"https://www.youtube.com/{handle}/{tab}").get("entries") or []
     except Exception:
         return []  # 그 탭이 없는 채널 (쇼츠 전용 / 롱폼 전용)
 
 
 def detail(vid):
-    try:
-        with yt_dlp.YoutubeDL(FULL) as y:
-            return y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-    except Exception:
-        return None
+    return YT.detail(f"https://www.youtube.com/watch?v={vid}")
 
 
 def snapshot(_):
-    cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
+    SNAP.mkdir(parents=True, exist_ok=True)
+    cache = read_json(CACHE, {})  # 쓰다 꺼져 깨진 캐시 때문에 스냅샷이 계속 멈추지 않게
+    if not isinstance(cache, dict):
+        cache = {}
     out = {"date": datetime.now().strftime("%Y-%m-%d"), "time": datetime.now().strftime("%H:%M"), "channels": {}}
 
     lists = {}
@@ -89,9 +84,9 @@ def snapshot(_):
                              "duration": d.get("duration"), "views": d.get("view_count"),
                              "likes": d.get("like_count"), "comments": d.get("comment_count")})
 
-    CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    write_text_atomic(CACHE, json.dumps(cache, ensure_ascii=False))
     path = SNAP / f"{out['date']}.json"
-    path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(out, ensure_ascii=False, indent=1))
     ok = sum(len(c["videos"]) for c in out["channels"].values())
     print(f"저장: {path} (영상 {ok}/{len(jobs)}개 수집)")
 
@@ -101,17 +96,27 @@ def fmt(n):
 
 
 def report(a):
+    try:
+        base = datetime.strptime(a.date, "%Y-%m-%d")
+    except ValueError:
+        print(f"날짜 형식이 올바르지 않습니다: {a.date!r} — YYYY-MM-DD 로 써 주세요 (예: 2026-10-25)")
+        return
     snaps = sorted(SNAP.glob("*.json"))
     today = SNAP / f"{a.date}.json"
     if not today.exists():
         print(f"{a.date} 스냅샷이 없습니다. 먼저 snapshot 을 실행하세요.")
         return
+    cur = read_json(today, None)
+    if not isinstance(cur, dict) or not isinstance(cur.get("channels"), dict):
+        print(f"{today.name} 이 깨져 있습니다. snapshot 을 다시 실행하세요.")
+        return
     prev = [p for p in snaps if p.stem < a.date]
-    cur = json.loads(today.read_text(encoding="utf-8"))
-    old = json.loads(prev[-1].read_text(encoding="utf-8")) if prev else None
-    print(f"기준 {cur['date']} {cur.get('time', '')} · 비교 대상 {old['date'] if old else '없음(첫 스냅샷)'}\n")
+    old = read_json(prev[-1], None) if prev else None  # 직전 파일이 깨졌으면 '비교 없음'으로
+    if not isinstance(old, dict):
+        old = None
+    print(f"기준 {cur.get('date', a.date)} {cur.get('time', '')} · 비교 대상 {old['date'] if old else '없음(첫 스냅샷)'}\n")
 
-    d7 = (datetime.strptime(a.date, "%Y-%m-%d") - timedelta(days=7)).strftime("%Y%m%d")
+    d7 = (base - timedelta(days=7)).strftime("%Y%m%d")
     for h, ch in cur["channels"].items():
         o = (old or {}).get("channels", {}).get(h, {})
         subs, osubs = ch.get("subs"), o.get("subs")
@@ -126,7 +131,8 @@ def report(a):
             p = ov.get(v["id"])
             dv = f" ({(v['views'] or 0) - (p['views'] or 0):+,} 전일 대비)" if p and p.get("views") is not None else ""
             d = v.get("upload_date") or ""
-            print(f"    [{v['kind']}] {v['title'][:50]} · 조회 {fmt(v.get('views'))}{dv} · 좋아요 {fmt(v.get('likes'))} "
+            # 제목이 비어 있는 영상이 있어도 멈추지 않는다 (예전에는 None[:50] 로 TypeError)
+            print(f"    [{v['kind']}] {(v.get('title') or '(제목 없음)')[:50]} · 조회 {fmt(v.get('views'))}{dv} · 좋아요 {fmt(v.get('likes'))} "
                   f"· 댓글 {fmt(v.get('comments'))} · {d[4:6]}/{d[6:]} · https://youtu.be/{v['id']}")
         views = [v.get("views") or 0 for v in vids]
         if views:
@@ -135,10 +141,16 @@ def report(a):
     print("※ 최근 90일 쇼츠 조회수·시청 시간·노출수·CTR·수익은 공개 데이터로 알 수 없음 → 'Studio 값 필요'로 표기")
 
 
-p = argparse.ArgumentParser()
-sub = p.add_subparsers(dest="cmd", required=True)
-sub.add_parser("snapshot")
-r = sub.add_parser("report")
-r.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
-a = p.parse_args()
-{"snapshot": snapshot, "report": report}[a.cmd](a)
+def main(argv=None):
+    setup_stdout()
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("snapshot")
+    r = sub.add_parser("report")
+    r.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
+    a = p.parse_args(argv)
+    {"snapshot": snapshot, "report": report}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
