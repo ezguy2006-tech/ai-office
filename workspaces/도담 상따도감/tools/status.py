@@ -6,14 +6,13 @@
   python tools/status.py log [--date 2026-10-24] [--lines 60]   # 그날 로그 끝부분
 """
 import argparse
-import csv
-import io
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import common  # noqa: E402
+import win_tasks  # noqa: E402
 
 PROJECT = Path(r"C:\Users\ezguy\Downloads\클로드\업무자동화")
 LOGS = PROJECT / "logs"
@@ -27,34 +26,17 @@ RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중"
 
 def tasks():
     try:
-        raw = subprocess.run(["schtasks", "/query", "/fo", "csv", "/v"], capture_output=True,
-                             timeout=60).stdout.decode("cp949", errors="replace")
-    except Exception as e:
+        found = win_tasks.read_tasks(lambda name: "상따도감" in name)
+    except win_tasks.TasksError as e:
         print(f"예약 작업을 읽지 못했습니다: {e}")
         return
-    rows = list(csv.reader(io.StringIO(raw)))
-    if not rows:
-        return
-    head = rows[0]
-    idx = {k: i for i, k in enumerate(head)}
-
-    def col(r, *names):
-        for n in names:
-            if n in idx and idx[n] < len(r):
-                return r[idx[n]]
-        return ""
-
-    seen = set()
     print("■ 예약 작업 (상따도감)")
-    for r in rows[1:]:
-        name = col(r, "작업 이름", "TaskName")
-        if "상따도감" not in name or name in seen:
-            continue
-        seen.add(name)
-        code = col(r, "마지막 결과", "Last Result")
-        print(f"  {name.strip(chr(92))} | 상태 {col(r, '예약된 작업 상태', 'Scheduled Task State')} "
-              f"| 마지막 실행 {col(r, '마지막 실행 시간', 'Last Run Time')} → {RESULT.get(code, code)} "
-              f"| 다음 {col(r, '다음 실행 시간', 'Next Run Time')}")
+    for t in found:
+        print(f"  {t['name']} | 상태 {t['state']} "
+              f"| 마지막 실행 {t['last_run']} → {RESULT.get(t['last_result'], t['last_result'])} "
+              f"| 다음 {t['next_run']}")
+    if not found:
+        print("  상따도감 예약 작업이 없습니다 (지워졌거나 이름이 바뀜)")
     print()
 
 
@@ -89,15 +71,21 @@ def summary(date):
         print("  없음")
 
 
-p = argparse.ArgumentParser()
-p.add_argument("cmd", nargs="?", default="summary", choices=["summary", "log"])
-p.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
-p.add_argument("--lines", type=int, default=60)
-a = p.parse_args()
+def main(argv=None):
+    common.setup_stdout()
+    p = argparse.ArgumentParser()
+    p.add_argument("cmd", nargs="?", default="summary", choices=["summary", "log"])
+    p.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
+    p.add_argument("--lines", type=int, default=60)
+    a = p.parse_args(argv)
 
-if a.cmd == "log":
-    f = LOGS / f"stock_{a.date}.log"
-    print("\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-a.lines:]) if f.exists() else f"{f} 없음")
-else:
-    tasks()
-    summary(a.date)
+    if a.cmd == "log":
+        f = LOGS / f"stock_{a.date}.log"
+        print("\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-a.lines:]) if f.exists() else f"{f} 없음")
+    else:
+        tasks()
+        summary(a.date)
+
+
+if __name__ == "__main__":
+    main()

@@ -5,14 +5,15 @@
   python tools/status.py --runs 10  # 계정별 최근 실행 10건까지
 """
 import argparse
-import csv
-import io
 import json
 import re
-import subprocess
-import os
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import common  # noqa: E402
+import win_tasks  # noqa: E402
+from common import scrub  # noqa: E402
 
 PROJECT = Path(r"C:\Users\ezguy\Downloads\클로드\insta-cardnews")
 LOG = PROJECT / "auto_post_log.txt"
@@ -21,49 +22,17 @@ RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중"
           "267014": "강제 종료됨", "3221225786": "창 닫힘/중단"}
 
 
-def scrub(text):
-    """로그 줄에 토큰(access_token=… 또는 IG_TOKEN_* 값)이 있으면 가린다"""
-    text = re.sub(r"(access_token=)[^&\s'\"]+", r"\1***", str(text))
-    for k, v in os.environ.items():
-        if k.startswith("IG_TOKEN_") and v and len(v) >= 8:
-            text = text.replace(v, "***")
-    return text
-
-
 def tasks():
     try:
-        res = subprocess.run(["schtasks", "/query", "/fo", "csv", "/v"], capture_output=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        print("예약 작업을 읽지 못했습니다: schtasks 가 60초 안에 끝나지 않았습니다\n")
-        return
-    except Exception as e:
+        found = win_tasks.read_tasks(lambda name: name.startswith("InstaAuto"))
+    except win_tasks.TasksError as e:
         print(f"예약 작업을 읽지 못했습니다: {e}\n")
         return
-    raw = res.stdout.decode("cp949", errors="replace")
-    if res.returncode != 0 or not raw.strip():
-        err = res.stderr.decode("cp949", errors="replace").strip()[:200]
-        print(f"예약 작업을 읽지 못했습니다: schtasks 종료 코드 {res.returncode}{' — ' + err if err else ''}\n")
-        return
-    rows = list(csv.reader(io.StringIO(raw)))
-    idx = {k: i for i, k in enumerate(rows[0])} if rows else {}
-
-    def col(r, *names):
-        for n in names:
-            if n in idx and idx[n] < len(r):
-                return r[idx[n]]
-        return ""
-
-    seen = set()
     print("■ 예약 작업 (InstaAuto)")
-    for r in rows[1:]:
-        name = col(r, "작업 이름", "TaskName").strip("\\")
-        if not name.startswith("InstaAuto") or name in seen:
-            continue
-        seen.add(name)
-        code = col(r, "마지막 결과", "Last Result")
-        print(f"  {name} | {col(r, '예약된 작업 상태', 'Scheduled Task State')} | 마지막 {col(r, '마지막 실행 시간', 'Last Run Time')} "
-              f"→ {RESULT.get(code, code)} | 다음 {col(r, '다음 실행 시간', 'Next Run Time')}")
-    if not seen:
+    for t in found:
+        print(f"  {t['name']} | {t['state']} | 마지막 {t['last_run']} "
+              f"→ {RESULT.get(t['last_result'], t['last_result'])} | 다음 {t['next_run']}")
+    if not found:
         print("  InstaAuto 로 시작하는 예약 작업이 없습니다 (지워졌거나 이름이 바뀜)")
     print()
 
@@ -110,7 +79,7 @@ def topics():
 
 
 def main(argv=None):
-    sys.stdout.reconfigure(encoding="utf-8")
+    common.setup_stdout()
     p = argparse.ArgumentParser()
     p.add_argument("--runs", type=int, default=4)
     a = p.parse_args(argv)

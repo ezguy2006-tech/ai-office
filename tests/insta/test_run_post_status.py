@@ -76,7 +76,7 @@ def schtasks(monkeypatch, status, stdout=b"", rc=0, stderr=b"", exc=None):
         if exc:
             raise exc
         return SimpleNamespace(stdout=stdout, stderr=stderr, returncode=rc)
-    monkeypatch.setattr(status.subprocess, "run", run)
+    monkeypatch.setattr(status.win_tasks.subprocess, "run", run)
 
 
 def test_status_tasks_and_runs(status, monkeypatch, tmp_path, capsys):

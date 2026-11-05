@@ -61,3 +61,24 @@ def test_load_radar_parses_embedded_json(yc, radar):
     radar(radar_html([{"id": "x"}], updated="2026-11-03 15:00") + "<script>var other=1;</script>")
     d = yc.load_radar()
     assert d["meta"]["갱신"] == "2026-11-03 15:00" and d["vids"] == [{"id": "x"}]
+
+
+def test_broken_cache_file_does_not_stop_search(yc, tmp_path):
+    """[버그] 채널 평균 캐시가 쓰다 꺼져 깨지면 json.loads 가 매번 실패해 search 가 계속 멈췄다"""
+    cache = tmp_path / "_캐시.json"
+    cache.write_text('{"https://c/a": 12', encoding="utf-8")
+    yt = yc.YT(*yc.ko_options())
+    assert yc.channel_medians(yt, [{"channel_url": "https://c/a"}], cache) == {"https://c/a": None}
+    import json
+    assert json.loads(cache.read_text(encoding="utf-8")) == {"https://c/a": None}  # 새로 만들어 저장됨
+    cache.write_text("[1, 2]", encoding="utf-8")  # 모양이 다른 JSON 도 무시
+    assert yc.channel_medians(yt, [], cache) == {}
+
+
+def test_perf_titles_ignores_broken_perf_file(yc, tmp_path, capsys):
+    f = tmp_path / "성과.json"
+    f.write_text("{깨짐", encoding="utf-8")
+    assert yc.perf_titles(f) == [] and "perf 를 실행하면" in capsys.readouterr().out
+    import json
+    f.write_text(json.dumps({"videos": [{"title": "가"}, "이상", {"id": "x"}]}), encoding="utf-8")
+    assert yc.perf_titles(f) == ["(내 채널) 가", "(내 채널) None"]

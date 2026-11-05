@@ -12,48 +12,16 @@ auto_post 는 status=승인 이고 safety.code_checked=true 인 것만 게시한
 """
 import argparse
 import json
-import os
-import re
-import socket
 import sys
-import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared"))  # 저장소의 shared/ (공통 코드)
+import common  # noqa: E402
+from common import scrub  # noqa: E402
+from gh_common import TIMEOUT, github_error  # noqa: E402
+
 INSTA = Path(r"C:\Users\ezguy\Downloads\클로드\insta-cardnews")
-TIMEOUT = 20
-
-
-def scrub(text):
-    """오류 메시지에 토큰(GitHub·인스타)이 섞여 나가지 않게 가린다"""
-    text = re.sub(r"(access_token=|token=)[^&\s'\"]+", r"\1***", str(text))
-    for k, v in os.environ.items():
-        secret = k.startswith("IG_TOKEN_") or k == "GH_TOKEN" or ("GITHUB" in k and "TOKEN" in k)
-        if secret and v and len(v) >= 8:
-            text = text.replace(v, "***")
-    return text
-
-
-def github_error(e):
-    """GitHub 요청 실패를 사람이 읽을 이유로 (레이트 리밋·없음·시간 초과 구분)"""
-    if isinstance(e, urllib.error.HTTPError):
-        remaining = (e.headers or {}).get("X-RateLimit-Remaining") if e.headers else None
-        if e.code == 429 or (e.code == 403 and remaining == "0"):
-            return f"GitHub API 요청 한도 초과(레이트 리밋, HTTP {e.code}) — 한 시간쯤 뒤에 다시 시도하세요"
-        if e.code == 404:
-            return "저장소 또는 파일을 찾지 못했습니다 (HTTP 404) — 이름이 바뀌었거나 삭제·비공개 전환됐을 수 있습니다"
-        if e.code in (401, 403):
-            return f"GitHub 접근 거부 (HTTP {e.code}) — 토큰이 만료됐거나 권한이 없습니다"
-        return f"GitHub API 오류 (HTTP {e.code})"
-    reason = getattr(e, "reason", e)
-    if isinstance(e, (TimeoutError, socket.timeout)) or isinstance(reason, (TimeoutError, socket.timeout)):
-        return f"시간 초과 ({TIMEOUT}초 안에 응답 없음)"
-    if isinstance(e, urllib.error.URLError):
-        return f"네트워크 오류 — {scrub(reason)}"
-    if isinstance(e, json.JSONDecodeError):
-        return "GitHub 응답이 비었거나 JSON 이 아닙니다"
-    return f"{type(e).__name__}: {scrub(e)[:200]}"
-
 
 def load_gt():
     sys.path.insert(0, str(INSTA))
@@ -104,7 +72,7 @@ def cmd_check(gt, items, args):
 
 
 def main(argv=None):
-    sys.stdout.reconfigure(encoding="utf-8")
+    common.setup_stdout()
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
