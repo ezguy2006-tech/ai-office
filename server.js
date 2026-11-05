@@ -14,15 +14,44 @@ const STATE_PATH = path.join(DATA, 'state.json');
 
 fs.mkdirSync(path.join(DATA, 'history'), { recursive: true });
 
-const loadConfig = () => JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-const saveConfig = (c) => fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2), 'utf8');
-let config = loadConfig();
+// 파일을 임시 이름으로 먼저 다 쓴 뒤 이름을 바꿔 덮어쓴다. 쓰는 도중 꺼져도 원래 파일(config.json 의 키 등)이 반쪽으로 깨지지 않는다.
+function writeFileAtomic(file, text) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, text, 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* 임시 파일 정리 실패는 무시 */ }
+    throw e;
+  }
+}
+
+function loadConfig() {
+  let raw;
+  try { raw = fs.readFileSync(CONFIG_PATH, 'utf8'); }
+  catch (e) {
+    throw new Error(e.code === 'ENOENT'
+      ? `설정 파일이 없습니다: ${CONFIG_PATH}\n→ config.example.json 을 config.json 으로 복사한 뒤 경로·키를 고치세요 (docs/설치.md 4단계).`
+      : `설정 파일을 읽지 못했습니다: ${e.message}`);
+  }
+  let c;
+  try { c = JSON.parse(raw.replace(/^\uFEFF/, '')); } // 메모장이 붙인 BOM 은 무시한다
+  catch (e) { throw new Error(`config.json 이 올바른 JSON 이 아닙니다: ${e.message}\n→ 쉼표·따옴표를 확인하세요. 백업(config.json.bak*)이 있으면 그것으로 되돌릴 수 있습니다.`); }
+  if (!c || !Array.isArray(c.agents) || !c.agents.length) throw new Error('config.json 에 agents(직원 목록)가 없습니다.');
+  return c;
+}
+const saveConfig = (c) => writeFileAtomic(CONFIG_PATH, JSON.stringify(c, null, 2));
+let config;
+try { config = loadConfig(); } catch (e) {
+  if (require.main === module) { console.error(`\n[AI 오피스] ${e.message}\n`); process.exit(1); }
+  throw e;
+}
 
 const readJson = (p, fallback) => {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fallback; }
 };
 const state = readJson(STATE_PATH, { sessions: {} });
-const saveState = () => fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2), 'utf8');
+const saveState = () => writeFileAtomic(STATE_PATH, JSON.stringify(state, null, 2));
 
 const agentById = (id) => config.agents.find((a) => a.id === id);
 const workspaceOf = (agent) => path.join(WORKSPACES, agent.folder);
@@ -94,7 +123,7 @@ const trimHistory = (list, max = HISTORY_MAX) => list.slice(-max);
 function pushHistory(id, entry) {
   const h = getHistory(id);
   h.push({ time: Date.now(), ...entry });
-  fs.writeFileSync(historyPath(id), JSON.stringify(trimHistory(h), null, 2), 'utf8');
+  writeFileAtomic(historyPath(id), JSON.stringify(trimHistory(h), null, 2));
 }
 
 // ---------- 실시간 이벤트 (SSE) ----------
@@ -102,7 +131,15 @@ function pushHistory(id, entry) {
 const clients = new Set();
 function broadcast(event) {
   const data = `data: ${JSON.stringify(event)}\n\n`;
-  for (const res of clients) res.write(data);
+  for (const res of [...clients]) {
+    try { res.write(data); } catch { clients.delete(res); } // 이미 닫힌 화면은 목록에서 뺀다
+  }
+}
+
+// 대화 기록에 남기고 화면에도 보낸다 (여러 곳에서 복붙되던 두 줄을 하나로)
+function announce(agentId, text, { type = 'done', partial = false } = {}) {
+  pushHistory(agentId, { role: type === 'user' ? 'user' : 'assistant', text });
+  broadcast({ type, agentId, text, ...(partial ? { partial: true } : {}) });
 }
 
 // ---------- 모바일 알림 (ntfy) ----------
@@ -114,7 +151,8 @@ async function notify(title, message) {
     await fetch(ntfyServer || 'https://ntfy.sh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: ntfyTopic, title, message: message.slice(0, 500) }),
+      body: JSON.stringify({ topic: ntfyTopic, title, message: String(message ?? '').slice(0, 500) }),
+      signal: AbortSignal.timeout(10000), // 알림 서버가 응답하지 않아도 작업이 매달려 있지 않게
     });
   } catch (e) {
     console.error('알림 전송 실패:', e.message);
@@ -230,13 +268,14 @@ function runClaude(agent, prompt, { label = '', newSession = false, quiet = fals
     });
     child.stderr.on('data', (c) => { stderr += c.toString('utf8'); });
     child.on('error', (e) => { stderr += e.message; });
+    // claude 가 없거나 바로 종료되면 stdin 쓰기에서 EPIPE 가 난다 — 처리하지 않으면 서버 전체가 죽는다
+    child.stdin.on('error', (e) => { if (e.code !== 'EPIPE') stderr += e.message; });
     child.on('close', (code) => {
       running.delete(agent.id);
       const text = finalText || collected;
       if (code === 0 && text) {
         if (!quiet) {
-          pushHistory(agent.id, { role: 'assistant', text });
-          broadcast({ type: 'done', agentId: agent.id, text });
+          announce(agent.id, text);
         }
         resolve(text);
       } else {
@@ -268,10 +307,15 @@ function stopAgent(id) {
 // ---------- 팀장: 분배 → 실행 → 검수 ----------
 
 function extractJson(text) {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const raw = fenced ? fenced[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
-  return JSON.parse(raw);
+  const src = String(text ?? '');
+  const fenced = src.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = fenced ? fenced[1] : src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1);
+  const value = JSON.parse(raw);
+  // null·배열·글자 같은 값이 오면 이후 코드가 value.xxx 에서 멈추므로 여기서 걸러 낸다
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('JSON 객체가 아닙니다');
+  return value;
 }
+const asList = (x) => (Array.isArray(x) ? x.filter((v) => v && typeof v === 'object') : []);
 
 function roster() {
   return config.agents
@@ -282,10 +326,7 @@ function roster() {
 
 async function leaderRun(request) {
   const leader = agentById(config.leaderId);
-  const say = (text) => {
-    pushHistory(leader.id, { role: 'assistant', text });
-    broadcast({ type: 'done', agentId: leader.id, text, partial: true });
-  };
+  const say = (text) => announce(leader.id, text, { partial: true });
 
   // 1) 분배
   const planText = await runClaude(leader, `사용자 요청:
@@ -300,7 +341,7 @@ ${roster()}
 
   let plan;
   try { plan = extractJson(planText); } catch { return planText; }
-  const assignments = (plan.assignments || []).filter((a) => agentById(a.agent) && a.agent !== leader.id);
+  const assignments = asList(plan.assignments).filter((a) => agentById(a.agent) && a.agent !== leader.id && typeof a.task === 'string');
   if (!assignments.length) return plan.reply || planText;
 
   say(`📋 ${plan.reply || '업무를 나눴습니다.'}\n\n` +
@@ -309,8 +350,7 @@ ${roster()}
   // 2) 팀원 실행 (동시에)
   const runOne = async (a, task) => {
     const member = agentById(a.agent);
-    pushHistory(member.id, { role: 'user', text: `[${leader.name} 팀장 지시] ${task}` });
-    broadcast({ type: 'user', agentId: member.id, text: `[${leader.name} 팀장 지시] ${task}` });
+    announce(member.id, `[${leader.name} 팀장 지시] ${task}`, { type: 'user' });
     try { return await runClaude(member, `[${leader.name} 팀장 지시]\n${task}`, { label: '팀장 지시 작업 중' }); }
     catch (e) { return `(실패) ${e.message}`; }
   };
@@ -336,7 +376,7 @@ JSON 하나만 출력해:
   try { review = extractJson(await runClaude(leader, reviewPrompt(items), { label: '검수 중', quiet: true })); }
   catch { return '검수 결과를 읽지 못했습니다. 각 팀원 대화창에서 결과를 확인해 주세요.'; }
 
-  const fails = (review.reviews || []).filter((r) => !r.pass && agentById(r.agent));
+  const fails = asList(review.reviews).filter((r) => !r.pass && agentById(r.agent));
   if (fails.length) {
     say(`🔁 수정 요청: ${fails.map((f) => `${agentById(f.agent).name} — ${f.feedback}`).join(' / ')}`);
     await Promise.all(fails.map(async (f) => {
@@ -347,7 +387,7 @@ JSON 하나만 출력해:
     try { review = extractJson(await runClaude(leader, reviewPrompt(items), { label: '재검수 중', quiet: true })); }
     catch { /* 첫 검수 보고를 그대로 쓴다 */ }
   }
-  return review.report || '검수를 마쳤습니다.';
+  return (typeof review.report === 'string' && review.report) || '검수를 마쳤습니다.';
 }
 
 // ---------- 결재: 직원 보고서 → 팀장 검토 (반려되면 1회 보완 후 재결재) ----------
@@ -396,13 +436,16 @@ function readDeliverables(agent, files) {
 }
 
 // 결재 결과를 직원 폴더 결재/ 에 남긴다. 영상 제작기는 이 기록(승인 + 파일이 그 뒤로 안 바뀜)을 확인한다.
+// 팀장 답의 decision 이 "승인"/"반려" 가 아니면 '보류'. 결재 기록 파일 이름에 그대로 들어가므로 / 같은 글자가 오면 저장이 실패한다.
+const normalizeDecision = (d) => (d === '승인' || d === '반려' ? d : '보류');
+
 function recordApproval(agent, report, r) {
   const dir = path.join(workspaceOf(agent), '결재');
   fs.mkdirSync(dir, { recursive: true });
   const now = new Date();
   const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
   fs.writeFileSync(path.join(dir, `${stamp}_${r.decision}.json`), JSON.stringify({
-    decision: r.decision, by: agentById(config.leaderId).name, at: now.toISOString(),
+    decision: r.decision, by: (agentById(config.leaderId) || {}).name || '', at: now.toISOString(),
     files: report.files || [], comment: r.comment, fix: r.fix,
   }, null, 2), 'utf8');
 }
@@ -422,7 +465,8 @@ ${REVIEW_CRITERIA[kind]}
 도구는 쓰지 마.
 JSON 하나만 출력: {"decision": "승인" 또는 "반려", "comment": "결재 의견 2~4문장 (예상 성과 포함)", "fix": "반려면 고칠 점을 번호로, 승인이면 빈 문자열"}`,
     { label: '결재 검토 중', quiet: true });
-    return extractJson(text);
+    const j = extractJson(text);
+    return { decision: normalizeDecision(j.decision), comment: String(j.comment ?? ''), fix: String(j.fix ?? '') };
   };
 
   const first = newestDeliverables(agent, since);
@@ -431,8 +475,7 @@ JSON 하나만 출력: {"decision": "승인" 또는 "반려", "comment": "결재
   try { r = await ask(report); } catch (e) { r = { decision: '보류', comment: `결재 검토 실패: ${e.message}`, fix: '' }; }
 
   if (r.decision === '반려' && r.fix) {
-    pushHistory(agent.id, { role: 'user', text: `[${leader.name} 팀장 반려] ${r.fix}` });
-    broadcast({ type: 'user', agentId: agent.id, text: `[${leader.name} 팀장 반려] ${r.fix}` });
+    announce(agent.id, `[${leader.name} 팀장 반려] ${r.fix}`, { type: 'user' });
     const start = Date.now();
     try {
       const fixed = await runClaude(agent, `[${leader.name} 팀장 반려] ${r.comment}\n고칠 점: ${r.fix}\n보완해서 같은 파일에 다시 저장해 줘.`,
@@ -447,10 +490,7 @@ JSON 하나만 출력: {"decision": "승인" 또는 "반려", "comment": "결재
 
   const icon = { 승인: '✅', 반려: '❌' }[r.decision] || '⏸️';
   const msg = `${icon} **[결재 ${r.decision}] ${agent.name} — ${report.name}**\n\n${r.comment}${r.fix ? `\n\n고칠 점: ${r.fix}` : ''}`;
-  for (const id of [leader.id, agent.id]) {
-    pushHistory(id, { role: 'assistant', text: msg });
-    broadcast({ type: 'done', agentId: id, text: msg });
-  }
+  for (const id of [leader.id, agent.id]) announce(id, msg);
   notify(`결재 ${r.decision}: ${agent.name}`, r.comment || '');
   return r;
 }
@@ -509,8 +549,7 @@ function publishUpdate(agent, since) {
     fs.mkdirSync(path.join(agent.publishTo, '기록'), { recursive: true });
     fs.writeFileSync(path.join(agent.publishTo, '기록', `${stamp}.md`), text, 'utf8');
     const msg = `📤 자동화 폴더에 업데이트를 전달했어요: ${path.join(agent.publishTo, 'latest.md')}`;
-    pushHistory(agent.id, { role: 'assistant', text: msg });
-    broadcast({ type: 'done', agentId: agent.id, text: msg, partial: true });
+    announce(agent.id, msg, { partial: true });
   } catch (e) {
     console.error('업데이트 전달 실패:', e.message);
     pushHistory(agent.id, { role: 'error', text: `자동화 폴더 업데이트 전달 실패: ${e.message}` });
@@ -557,8 +596,7 @@ function checkSchedules(now = new Date()) {
     state.scheduleRuns[s.id] = today;
     saveState();
     const label = !catchUp ? `[${s.time} 자동]` : `[${s.time} 예약 · 늦게 따라잡아 실행]`;
-    pushHistory(agent.id, { role: 'user', text: `${label} ${s.message}` });
-    broadcast({ type: 'user', agentId: agent.id, text: `${label} ${s.message}` });
+    announce(agent.id, `${label} ${s.message}`, { type: 'user' });
     runWithApproval(agent, s.message, !!s.approve).catch((e) => notify(`${agent.name} 예약 작업 실패`, e.message));
   }
 }
@@ -578,10 +616,14 @@ function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
+const MAX_BODY = 2 * 1024 * 1024; // 2MB — 작업 가이드(CLAUDE.md)보다 훨씬 크다
 function readBody(req) {
   return new Promise((resolve) => {
     let data = '';
-    req.on('data', (c) => { data += c; });
+    req.on('data', (c) => {
+      data += c;
+      if (data.length > MAX_BODY) { data = ''; resolve({}); req.destroy(); } // 너무 큰 요청은 버린다
+    });
     req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); } });
   });
 }
@@ -598,6 +640,22 @@ function listFiles(dir, base = dir) {
     }
   }
   return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+// 그림 사무실의 직원 영역 {x,y,w,h}(%) — 유한한 숫자만 받고 0~100 안으로 맞춘다. 잘못된 값이면 null.
+function sanitizeHotspot(h) {
+  if (!h || typeof h !== 'object') return null;
+  const n = {};
+  for (const k of ['x', 'y', 'w', 'h']) {
+    const v = typeof h[k] === 'string' && h[k].trim() !== '' ? Number(h[k]) : h[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+    n[k] = v;
+  }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  n.w = clamp(n.w, 1, 100); n.h = clamp(n.h, 1, 100);
+  n.x = clamp(n.x, 0, 100 - n.w); n.y = clamp(n.y, 0, 100 - n.h);
+  for (const k of ['x', 'y', 'w', 'h']) n[k] = Math.round(n[k] * 10) / 10;
+  return n;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -619,7 +677,10 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/layout' && req.method === 'POST') {
       const body = await readBody(req);
-      for (const a of config.agents) if (body[a.id]) a.hotspot = body[a.id];
+      for (const a of config.agents) {
+        const h = sanitizeHotspot(body[a.id]);
+        if (h) a.hotspot = h; // 숫자가 아닌 값이 config.json 에 저장돼 화면이 깨지는 것을 막는다
+      }
       saveConfig(config);
       return send(res, 200, { ok: true });
     }
@@ -669,8 +730,7 @@ const server = http.createServer(async (req, res) => {
         const task = isLeader ? leaderRun(message) : runWithApproval(agent, message);
         task.then((text) => {
           if (isLeader) {
-            pushHistory(agent.id, { role: 'assistant', text });
-            broadcast({ type: 'done', agentId: agent.id, text });
+            announce(agent.id, text);
           }
           notify(`${agent.name} 작업 완료`, text);
         }).catch((e) => {
@@ -688,7 +748,7 @@ const server = http.createServer(async (req, res) => {
       if (action === 'reset' && req.method === 'POST') {
         delete state.sessions[agent.id];
         saveState();
-        fs.writeFileSync(historyPath(agent.id), '[]', 'utf8');
+        writeFileAtomic(historyPath(agent.id), '[]');
         return send(res, 200, { ok: true });
       }
 
@@ -713,7 +773,7 @@ const server = http.createServer(async (req, res) => {
 
     // 정적 파일
     const file = path.resolve(PUBLIC, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
-    if (file.startsWith(PUBLIC) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+    if (file.startsWith(PUBLIC + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       return fs.createReadStream(file).pipe(res);
     }
@@ -743,6 +803,7 @@ if (isMain) {
   module.exports = {
     CATCH_UP_MIN, HISTORY_MAX, APPROVAL_TRIGGERS, schedulerOn, trimHistory, pushHistory, getHistory, localDateKey, findDueSchedules, checkSchedules,
     needsApproval, shouldPublish, runClaude, runWithApproval, requestApproval, publishUpdate, extractJson,
+    leaderRun, writeFileAtomic, loadConfig, sanitizeHotspot, normalizeDecision, announce, notify,
     config, state, agentById, queues, running,
   };
 }

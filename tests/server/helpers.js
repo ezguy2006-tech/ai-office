@@ -19,18 +19,20 @@ function makeFakeSpawn(script) {
     child.kill = () => {};
     const call = { exe, argv, opts, prompt: '', started: Date.now(), finished: 0 };
     calls.push(call);
-    child.stdin = {
+    child.stdin = Object.assign(new EventEmitter(), {
       end(prompt) {
         call.prompt = prompt;
         setImmediate(async () => {
           const r = await script(call, calls);
+          // 프로그램이 바로 죽었을 때 stdin 에서 나는 EPIPE 를 흉내 낸다 (r.stdinError)
+          if (r.stdinError) child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
           for (const line of r.out || []) child.stdout.emit('data', Buffer.from(JSON.stringify(line) + '\n'));
           if (r.stderr) child.stderr.emit('data', Buffer.from(r.stderr));
           call.finished = Date.now();
           child.emit('close', r.code === undefined ? 0 : r.code);
         });
       },
-    };
+    });
     return child;
   };
   fake.calls = calls;
