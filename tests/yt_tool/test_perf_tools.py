@@ -139,7 +139,18 @@ def test_check_bokhee_reads_publish_history(load_tool, capsys):
     assert capsys.readouterr().out.splitlines()[-1] == "[1/1] (발행기록 2026-10-30 morning) 말띠 운세 TOP12"
 
 
-@pytest.mark.parametrize("name", PERF_TOOLS)
+def test_transcript_bokhee_korean_first(load_tool, fake, capsys):
+    """복희는 한국어 채널이라 한국어 자막을 먼저 찾는다 (예전에는 일본어 자동번역 자막이 먼저 잡혔다)"""
+    t = load_tool("복희 운세")
+    fake.video("cap", title="말띠 운세", view_count=10,
+               subtitles={"ja": [{"ext": "json3", "url": "cap-ja"}], "ko": [{"ext": "json3", "url": "cap-ko"}]})
+    fake.captions = {"cap-ja": {"events": [{"tStartMs": 0, "segs": [{"utf8": "うま"}]}]},
+                     "cap-ko": {"events": [{"tStartMs": 0, "segs": [{"utf8": "말띠"}]}]}}
+    t.main(["transcript", "https://www.youtube.com/watch?v=cap"])
+    assert capsys.readouterr().out.splitlines()[-2:] == ["[자막 언어: ko]", "[   0.0s] 말띠"]
+
+
+@pytest.mark.parametrize("name", ["하루 일본기술", "유키 노후머니"])
 def test_transcript_japanese_first_then_fallback(name, load_tool, fake, capsys):
     t = load_tool(name)
     fake.video("cap", title="組子", view_count=1234, description="説明",

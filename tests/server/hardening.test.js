@@ -150,3 +150,29 @@ test('announce: 기록에 남기고 사용자 메시지는 user 로 기록한다
   mod.announce('sangtta', '지시', { type: 'user' });
   assert.deepEqual(mod.getHistory('sangtta').map((h) => [h.role, h.text]), [['assistant', '답변'], ['user', '지시']]);
 });
+
+test('isLocalRequest: 다른 사이트(Origin)·바꿔치기한 주소(Host)에서 온 요청은 거절한다', () => {
+  const { mod, cleanup } = loadServer();
+  try {
+    const ok = (headers, extra) => mod.isLocalRequest(headers, 4321, extra);
+    assert.equal(ok({ host: 'localhost:4321' }), true);
+    assert.equal(ok({ host: '127.0.0.1:4321', origin: 'http://127.0.0.1:4321' }), true);
+    assert.equal(ok({ host: 'LOCALHOST:4321', origin: 'http://localhost:4321' }), true);
+    assert.equal(ok({ host: 'localhost:4321', origin: 'https://evil.example' }), false); // 다른 사이트가 몰래 보낸 요청
+    assert.equal(ok({ host: 'evil.example:4321' }), false); // DNS 바꿔치기
+    assert.equal(ok({ host: 'localhost:4321', origin: 'null' }), false);
+    assert.equal(ok({}), false);
+    assert.equal(ok({ host: 'my-pc:4321' }, ['my-pc:4321']), true); // config.allowedHosts 로 추가 허용
+  } finally { cleanup(); }
+});
+
+test('publicConfig: 화면에 보내는 설정에는 외부 모델 키(providers)가 없다', () => {
+  const { mod, cleanup } = loadServer({ patchConfig: (c) => { c.providers = { zro: { baseUrl: 'https://x', apiKey: 'SECRET-KEY' } }; } });
+  try {
+    const sent = mod.publicConfig();
+    assert.equal(JSON.stringify(sent).includes('SECRET-KEY'), false);
+    assert.equal(sent.providers, undefined);
+    assert.ok(Array.isArray(sent.agents) && Array.isArray(sent.busy) && sent.leaderId);
+    assert.equal(mod.config.providers.zro.apiKey, 'SECRET-KEY'); // 서버 안의 설정은 그대로
+  } finally { cleanup(); }
+});

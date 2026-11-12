@@ -17,9 +17,8 @@ from common import scrub  # noqa: E402
 
 PROJECT = Path(r"C:\Users\ezguy\Downloads\클로드\insta-cardnews")
 LOG = PROJECT / "auto_post_log.txt"
-ACCOUNTS = {"a": "@seonggihu2 (AI 부업)", "b": "@gimsarang581 (짠테크·앱테크)", "c": "@kissvery968 (다이어트)"}
-RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중", "267011": "아직 실행 안 됨",
-          "267014": "강제 종료됨", "3221225786": "창 닫힘/중단"}
+ACCOUNTS = {"a": "@seonggihu2 (깃허브 무료 AI 스킬)", "b": "@gimsarang581 (짠테크·앱테크)", "c": "@kissvery968 (다이어트)"}
+RESULT = win_tasks.RESULT  # 예약 작업 결과 코드 → 사람 말
 
 
 def tasks():

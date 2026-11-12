@@ -13,6 +13,8 @@
       소스 로그에서 최근 N일 업로드한 아티스트·소스 (로테이션 3일 간격·주 2편 판정용)
   python tools/yt_tool.py used "https://소스주소"
       이 소스를 이미 쓴 적 있는지 (Q3 재사용 금지)
+  python tools/yt_tool.py transcript "영상 URL"
+      영상 자막(한국어 → 영어 순)으로 내용 확인 — A형 대본 사실 확인용
 """
 import argparse
 import json

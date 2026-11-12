@@ -19,9 +19,7 @@ LOGS = PROJECT / "logs"
 OUT = PROJECT / "stock_out"
 WORK = PROJECT / "stock_work"
 
-# 예약 작업 결과 코드 → 사람 말
-RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중", "267011": "아직 실행 안 됨",
-          "267014": "강제 종료됨(시간 초과 또는 수동 중지)", "3221225786": "창 닫힘/Ctrl+C로 중단"}
+RESULT = win_tasks.RESULT  # 예약 작업 결과 코드 → 사람 말
 
 
 def tasks():

@@ -3,12 +3,12 @@
 사용법:
   python tools/yt_tool.py perf
       내 채널(@todaybokmani) 쇼츠·롱폼 전체 성과(조회·좋아요·좋아요율·길이·날짜)를 표로 + data/내채널_성과.json 저장
-  python tools/yt_tool.py search "組子 職人" [--days 365] [--limit 15] [--max-dur 600]
-      원본 소스 후보 찾기 — 조회수, 채널 평균 대비 배수, 길이, 링크 (일본어 검색 권장)
-  python tools/yt_tool.py check "組子"
+  python tools/yt_tool.py search "띠별 운세" [--days 1095] [--limit 15] [--max-dur 900]
+      레퍼런스 영상 찾기 — 조회수, 채널 평균 대비 배수, 길이, 링크
+  python tools/yt_tool.py check "말띠"
       이미 올렸거나 발행 예정인 소재인지 검사 (내 채널 + history.json 발행 기록)
   python tools/yt_tool.py transcript "영상 URL"
-      원본 영상 자막(일본어 우선)으로 내용 확인 — 대본 사실 확인용
+      영상 자막(한국어 우선)으로 내용 확인
 """
 import argparse
 import json
@@ -54,7 +54,7 @@ def cmd_check(a):
 
 
 def cmd_transcript(a):
-    yc.cmd_transcript(YT, a.url)
+    yc.cmd_transcript(YT, a.url, langs=("ko", "ko-KR", "en", "ja"))
 
 
 def main(argv=None):

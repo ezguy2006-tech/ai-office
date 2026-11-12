@@ -66,7 +66,7 @@ def snapshot(_):
             acc["error"] = scrub(e)[:200] or type(e).__name__
         out["accounts"][key] = acc
     path = DATA / f"{out['date']}.json"
-    path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    common.write_text_atomic(path, json.dumps(out, ensure_ascii=False, indent=1))
     print(f"저장: {path}")
 
 
@@ -76,12 +76,17 @@ def report(a):
     if not cur_p.exists():
         print(f"{a.date} 스냅샷이 없습니다. 먼저 snapshot 을 실행하세요.")
         return
-    cur = json.loads(cur_p.read_text(encoding="utf-8"))
+    cur = common.read_json(cur_p, None)
+    if not isinstance(cur, dict) or not isinstance(cur.get("accounts"), dict):
+        print(f"{cur_p.name} 이 깨져 있습니다. snapshot 을 다시 실행하세요.")
+        return
     prev = [p for p in snaps if p.stem < a.date]
-    old = json.loads(prev[-1].read_text(encoding="utf-8")) if prev else None
+    old = common.read_json(prev[-1], None) if prev else None  # 직전 파일이 깨졌으면 '비교 없음'으로
+    if not isinstance(old, dict):
+        old = None
     gap = analysis.gap_days(cur.get("date"), old.get("date")) if old else None
     when = f" ({gap}일 전)" if gap and gap > 0 else ""  # 하루 걸러 실행하면 팔로워 증감도 그만큼의 기간 변화다
-    print(f"기준 {cur['date']} {cur['time']} · 비교 {old['date'] + when if old else '없음(첫 집계)'}\n")
+    print(f"기준 {cur.get('date', a.date)} {cur.get('time', '')} · 비교 {str(old.get('date')) + when if old else '없음(첫 집계)'}\n")
     for key, acc in cur["accounts"].items():
         print(f"■ @{key} ({acc['label']})")
         if acc.get("error"):

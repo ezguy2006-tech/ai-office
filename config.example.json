@@ -21,7 +21,7 @@
       "color": "#3b5bdb",
       "hotspot": {
         "x": 20.6,
-        "y": 16.0,
+        "y": 16,
         "w": 8.3,
         "h": 17.1
       },
@@ -31,7 +31,7 @@
         "팀원들이 오늘 만든 결과물을 정리해서 보고해 줘"
       ],
       "model": "claude-sonnet-5-5",
-      "tools": "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Skill,Bash(python:*),Skill,Glob,Grep",
+      "tools": "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Skill,Bash(python:*)",
       "addDirs": [
         "C:\\Users\\ezguy\\Downloads\\오늘뭐터짐 안티"
       ]
@@ -45,7 +45,7 @@
       "color": "#c92a2a",
       "hotspot": {
         "x": 34.2,
-        "y": 31.0,
+        "y": 31,
         "w": 7.9,
         "h": 20.3
       },
@@ -69,7 +69,7 @@
         "x": 41.2,
         "y": 10.7,
         "w": 6.1,
-        "h": 16.0
+        "h": 16
       },
       "presets": [
         "다음 배치 10편 기획해 줘 (원본 소스·대본·제목 포함)",
@@ -134,7 +134,7 @@
         "x": 58.3,
         "y": 65.8,
         "w": 6.6,
-        "h": 25.0
+        "h": 25
       },
       "presets": [
         "오늘 통합 일일 보고서 작성해서 결재 올려줘",
@@ -205,7 +205,7 @@
         "h": 21.4
       },
       "presets": [
-        "다음 에피소드(EP21) 기획해 줘",
+        "다음 에피소드 기획해 줘",
         "지난 에피소드 성과 분석하고 다음 주제 우선순위 제안해 줘"
       ],
       "approval": "content",
@@ -222,7 +222,7 @@
       "hotspot": {
         "x": 46.5,
         "y": 33.1,
-        "w": 7.0,
+        "w": 7,
         "h": 21.4
       },
       "presets": [

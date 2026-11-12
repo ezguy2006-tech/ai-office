@@ -7,6 +7,11 @@ import io
 import subprocess
 
 
+# 예약 작업 '마지막 결과' 코드 → 사람 말 (인아·도담·복희 status.py 공통)
+RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중", "267011": "아직 실행 안 됨",
+          "267014": "강제 종료됨(시간 초과 또는 수동 중지)", "3221225786": "창 닫힘/Ctrl+C로 중단"}
+
+
 class TasksError(RuntimeError):
     pass
 

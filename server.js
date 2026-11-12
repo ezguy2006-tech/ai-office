@@ -661,11 +661,29 @@ function sanitizeHotspot(h) {
   return n;
 }
 
+// 내 PC 의 이 화면에서 온 요청만 받는다.
+// 127.0.0.1 로만 열려 있어도, 브라우저로 다른 사이트를 보는 중에 그 사이트가 몰래 이 주소로 요청을 보내 직원에게 일을 시킬 수 있다.
+// Host 가 이 서버 주소가 아니거나(주소 바꿔치기), Origin 이 다른 사이트면 거절한다. config.allowedHosts 에 "이름:포트" 를 넣으면 추가로 허용.
+function isLocalRequest(headers, port, extraHosts = []) {
+  const allowed = new Set([`localhost:${port}`, `127.0.0.1:${port}`, ...extraHosts].map((h) => String(h).toLowerCase()));
+  if (!allowed.has(String(headers.host || '').toLowerCase())) return false;
+  if (!headers.origin) return true; // 주소창에서 직접 연 화면·같은 주소 GET 은 Origin 을 보내지 않는다
+  try { return allowed.has(new URL(headers.origin).host.toLowerCase()); } catch { return false; }
+}
+
+// 화면에 보내는 설정: 외부 모델 키(providers)는 화면이 쓰지 않으므로 뺀다
+const publicConfig = () => {
+  const { providers, ...rest } = config;
+  return { ...rest, busy: [...running.keys()] };
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
 
   try {
+    if (!isLocalRequest(req.headers, config.port, config.allowedHosts || [])) return send(res, 403, { error: '이 PC 의 AI 오피스 화면에서 온 요청만 받습니다' });
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(`data: ${JSON.stringify({ type: 'hello', busy: [...running.keys()] })}\n\n`);
@@ -675,7 +693,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/config' && req.method === 'GET') {
-      return send(res, 200, { ...config, busy: [...running.keys()] });
+      return send(res, 200, publicConfig());
     }
 
     if (url.pathname === '/api/layout' && req.method === 'POST') {
@@ -725,7 +743,7 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'chat' && req.method === 'POST') {
         const { message } = await readBody(req);
-        if (!message) return send(res, 400, { error: '메시지가 비었습니다' });
+        if (typeof message !== 'string' || !message.trim()) return send(res, 400, { error: '메시지가 비었습니다' });
         pushHistory(agent.id, { role: 'user', text: message });
         send(res, 200, { ok: true });
 
@@ -759,7 +777,7 @@ const server = http.createServer(async (req, res) => {
         const guide = path.join(dir, 'CLAUDE.md');
         if (req.method === 'PUT') {
           const { text } = await readBody(req);
-          fs.writeFileSync(guide, String(text ?? ''), 'utf8');
+          writeFileAtomic(guide, String(text ?? ''));
           return send(res, 200, { ok: true });
         }
         return send(res, 200, { text: fs.readFileSync(guide, 'utf8') });
@@ -806,7 +824,7 @@ if (isMain) {
   module.exports = {
     CATCH_UP_MIN, HISTORY_MAX, APPROVAL_TRIGGERS, schedulerOn, trimHistory, pushHistory, getHistory, localDateKey, findDueSchedules, checkSchedules,
     needsApproval, shouldPublish, runClaude, runWithApproval, requestApproval, publishUpdate, extractJson,
-    leaderRun, writeFileAtomic, loadConfig, sanitizeHotspot, normalizeDecision, announce, notify,
+    leaderRun, writeFileAtomic, loadConfig, sanitizeHotspot, normalizeDecision, announce, notify, isLocalRequest, publicConfig,
     config, state, agentById, queues, running,
   };
 }

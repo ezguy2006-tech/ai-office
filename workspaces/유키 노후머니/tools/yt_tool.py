@@ -3,7 +3,7 @@
 사용법:
   python tools/yt_tool.py perf
       내 채널(@RougoMoneyClinic) 쇼츠·롱폼 전체 성과(조회·좋아요·좋아요율·길이·날짜)를 표로 + data/내채널_성과.json 저장
-  python tools/yt_tool.py search "組子 職人" [--days 365] [--limit 15] [--max-dur 600]
+  python tools/yt_tool.py search "組子 職人" [--days 1095] [--limit 15] [--max-dur 900]
       원본 소스 후보 찾기 — 조회수, 채널 평균 대비 배수, 길이, 링크 (일본어 검색 권장)
   python tools/yt_tool.py check "組子"
       이미 다룬 주제인지 검사 (내 채널 + EP01~ 업로드 패키지)

@@ -15,7 +15,7 @@ import common  # noqa: E402
 import win_tasks  # noqa: E402
 
 PROJECT = Path(r"C:\Users\ezguy\Downloads\안티운세")
-RESULT = {"0": "성공", "1": "실패(오류로 종료)", "267009": "실행 중", "267011": "아직 실행 안 됨", "267014": "강제 종료됨"}
+RESULT = win_tasks.RESULT  # 예약 작업 결과 코드 → 사람 말
 
 
 def tasks():

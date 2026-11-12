@@ -95,7 +95,7 @@ def test_status_tasks_and_runs(status, monkeypatch, tmp_path, capsys):
     assert "Other" not in out
     assert "주제 12 '첫 주제' → ✅ 게시 media_id=999" in out
     assert "access_token=***" in out and TOKEN not in out  # [버그] 로그의 토큰을 그대로 보여 줬다
-    assert "a @seonggihu2 (AI 부업): 미사용 1 / 전체 2" in out
+    assert "a @seonggihu2 (깃허브 무료 AI 스킬): 미사용 1 / 전체 2" in out
     assert "b: 읽기 실패" in out
 
 
