@@ -33,7 +33,7 @@
       "model": "claude-sonnet-5-5",
       "tools": "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Skill,Bash(python:*),Skill,Glob,Grep",
       "addDirs": [
-        "C:\\Users\\ezguy\\Downloads\\오늘뭐터짐 안티"
+        "C:\\Users\\<사용자>\\Downloads\\오늘뭐터짐 안티"
       ]
     },
     {
@@ -56,7 +56,7 @@
       ],
       "approval": "content",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\안티정치\\비서_업데이트"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\안티정치\\비서_업데이트"
     },
     {
       "id": "japan",
@@ -78,7 +78,7 @@
       ],
       "approval": "content",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\안티일본기술\\비서_업데이트"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\안티일본기술\\비서_업데이트"
     },
     {
       "id": "hotissue",
@@ -100,7 +100,7 @@
       ],
       "approval": "content",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\오늘뭐터짐 안티\\비서_업데이트"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\오늘뭐터짐 안티\\비서_업데이트"
     },
     {
       "id": "sangtta",
@@ -121,7 +121,7 @@
         "어제 만든 쇼츠 plan.json 사실 검증해 줘"
       ],
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\업무자동화\\비서_업데이트"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\클로드\\업무자동화\\비서_업데이트"
     },
     {
       "id": "analyst",
@@ -167,7 +167,7 @@
       ],
       "approval": "insta",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\a_b_c"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\a_b_c"
     },
     {
       "id": "fortune",
@@ -189,7 +189,7 @@
       ],
       "approval": "video",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\안티운세\\비서_업데이트"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\안티운세\\비서_업데이트"
     },
     {
       "id": "rougo",
@@ -210,7 +210,7 @@
       ],
       "approval": "content",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\일본롱폼\\비서_업데이트"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\클로드\\일본롱폼\\비서_업데이트"
     },
     {
       "id": "sgiiin",
@@ -231,7 +231,7 @@
       ],
       "approval": "video",
       "model": "claude-sonnet-5-5",
-      "publishTo": "C:\\Users\\ezguy\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\sgiiin_o"
+      "publishTo": "C:\\Users\\<사용자>\\Downloads\\클로드\\insta-cardnews\\비서_업데이트\\sgiiin_o"
     }
   ],
   "scheduler": false,
